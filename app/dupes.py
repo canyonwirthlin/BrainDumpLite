@@ -279,8 +279,10 @@ def _vector_pairs(kind: str, names: list[str], mode: str, budget_s: float, notes
     return vecsearch.similar_pairs(vecs, floor=0.80)
 
 
-def _neighbour_pairs(uses: dict, around: dict, idf: dict) -> dict[tuple[str, str], float]:
-    """Concept pairs that sit next to the same (rare) people, at least two of them, and are each used more than once."""
+def _neighbour_pairs(uses: dict, around: dict, idf: dict, min_sim: float = 0.6, unique: bool = False) -> dict[tuple[str, str], float]:
+    """Concept pairs that sit next to the same (rare) people, at least two of them, and are each used more than once.
+    unique=True keeps only unambiguous pairs: each name's best partner is this one, clearly ahead of any other. Related
+    topics that all sit with the same people form a cluster with no clear pair, which is a category, not a duplicate."""
     idx: dict[str, list[str]] = {}
     for n, s in around.items():
         if n in uses and len(uses[n]) >= 2:
@@ -297,9 +299,20 @@ def _neighbour_pairs(uses: dict, around: dict, idf: dict) -> dict[tuple[str, str
                 if key in out or len(around[a] & around[b]) < 2:
                     continue
                 sim = blk.neighbour_similarity(around[a], around[b], idf)
-                if sim >= 0.6:
+                if sim >= min_sim:
                     out[key] = sim
-    return out
+    if not unique:
+        return out
+    partners: dict[str, list[float]] = {}
+    for (a, b), sim in out.items():
+        partners.setdefault(a, []).append(sim)
+        partners.setdefault(b, []).append(sim)
+
+    def clear(n: str, sim: float) -> bool:
+        others = sorted(partners[n], reverse=True)
+        return sim >= others[0] and (len(others) == 1 or others[0] - others[1] >= 0.05)
+
+    return {k: v for k, v in out.items() if clear(k[0], v) and clear(k[1], v)}
 
 
 def scan(kind: str, use_ai: bool = True, strength: str | None = None, budget_s: float | None = None) -> dict:
@@ -333,7 +346,7 @@ def scan(kind: str, use_ai: bool = True, strength: str | None = None, budget_s: 
     generic = blk.generic_words(uses, total_dumps=len(titles)) if review else None
 
     idf = blk.idf_weights(around) if kind == "concept" else {}
-    npairs = _neighbour_pairs(uses, around, idf) if kind == "concept" else {}
+    npairs = _neighbour_pairs(uses, around, idf, min_sim=0.7, unique=True) if kind == "concept" else {}
     cand = blk.blocked_pairs(names) | set(npairs) | set(sem)
 
     edges: list[tuple[str, str, float, str]] = []

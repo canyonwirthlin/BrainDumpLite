@@ -207,3 +207,20 @@ def test_undoing_a_merge_counts_as_not_the_same(clean5):
     assert c.post(f"/api/merge/undo/{m['undo_id']}").status_code == 200
     assert dupe_feedback.stats()["other"]["reject"] == 1
     assert f"concept:{dupes._pair_key('Pizza', 'pizzas')}" in dupes._dismissed()
+
+
+def test_a_cluster_of_topics_is_not_called_duplicates(clean5):
+    # three topics that always sit with the same people are related topics, not one thing said three ways
+    for i in range(2):
+        for name in ("roadmap", "pricing", "launch plan"):
+            _dump(f"s5t{name[:2]}{i}", [name], ["Ann", "Bob", "Cy"])
+    for i, w in enumerate(["quartz", "violin", "harbor", "lantern", "meadow", "glacier"]):
+        _dump(f"s5n{i}", [w], [f"Person{i}"])
+    r = dupes.scan("concept", strength="light")
+    assert not any(g["signal"] == "neighbours" for g in r["groups"])
+
+
+def test_an_unambiguous_pair_is_still_found(clean5):
+    _surroundings_vault()
+    r = dupes.scan("concept", strength="light")
+    assert any(g["signal"] == "neighbours" and len(g["members"]) == 2 for g in r["groups"])
