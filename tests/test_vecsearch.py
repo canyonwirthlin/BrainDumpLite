@@ -53,7 +53,13 @@ def test_deterministic():
 def test_adaptive_cutoff_rises_when_everything_looks_alike():
     rnd = random.Random(3)
     common = [3.0] + [0.0] * 31
-    vecs = {f"w{i}": _unit([c + rnd.gauss(0, 0.2) for c in common]) for i in range(150)}   # model with a high baseline similarity
+    vecs = {f"w{i}": _unit([c + rnd.gauss(0, 0.2) for c in common]) for i in range(400)}   # model with a high baseline similarity
     plain = vecsearch.similar_pairs(vecs, floor=0.8, pct=0.0)
     adaptive = vecsearch.similar_pairs(vecs, floor=0.8, pct=0.999)
     assert len(plain) > 0 and len(adaptive) < len(plain)
+
+
+def test_small_vault_is_not_adapted():
+    # with few names the "random pairs" are mostly the real duplicates, so the cutoff must stay at the floor
+    vecs = _clustered(n=60, clusters=20)
+    assert vecsearch.similar_pairs(vecs, floor=0.8, pct=0.999) == vecsearch.similar_pairs(vecs, floor=0.8, pct=0.0)

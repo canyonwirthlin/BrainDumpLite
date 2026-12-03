@@ -14,6 +14,7 @@ from array import array
 SAMPLE_DIMS = 48      # coordinates each hyperplane looks at (sparse, so hashing stays cheap on 768-dim vectors)
 MAX_BUCKET = 300      # a bucket this big says nothing about similarity; skip it (other tables still catch the pair)
 BACKGROUND_PAIRS = 2000
+MIN_NAMES_ADAPT = 300  # below this many names the cutoff stays at the fixed floor
 
 
 def dot(a: array, b: array) -> float:
@@ -54,7 +55,7 @@ def candidate_pairs(vecs: dict[str, array], bits: int = 8, tables: int = 8, seed
 def _background_cutoff(vecs: dict[str, array], pct: float, seed: int = 11) -> float:
     """The similarity that `pct` of random pairs stay under: how alike unrelated names look to this embedding model."""
     names = list(vecs)
-    if pct <= 0 or len(names) < 3:
+    if pct <= 0 or len(names) < MIN_NAMES_ADAPT:    # small vaults: the "random" pairs are mostly the real duplicates
         return -1.0
     rnd = random.Random(seed)
     sims = []
