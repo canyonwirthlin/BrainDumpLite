@@ -199,14 +199,21 @@ def people() -> list[dict]:
     return _tally("people")
 
 
-def _for_name(column: str, name: str) -> list[dict]:
+def _for_names(column: str, names: list[str]) -> list[dict]:
     cmap = canonical_map(column)
-    want = _group_key(name.strip(), cmap)
+    want = {_group_key(n.strip(), cmap) for n in names}
     out = []
     for r in db.query(_BRIEF_SQL + " ORDER BY d.created_at DESC"):
-        if want in {_group_key(n, cmap) for n in _names(r[column])}:
+        if want & {_group_key(n, cmap) for n in _names(r[column])}:
             out.append(_dump_brief(r))
     return out
+
+
+def _for_name(column: str, name: str) -> list[dict]:
+    if column == "concepts":
+        from . import categories   # a category name stands for all of its members
+        return _for_names(column, categories.expand(name))
+    return _for_names(column, [name])
 
 
 def for_concept(name: str) -> list[dict]:

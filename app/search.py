@@ -58,12 +58,20 @@ def _fts_query(ts: list[str], fixes: dict[str, str], op: str) -> str:
     return f" {op} ".join(parts)
 
 
+def _concept_rows() -> list[dict]:
+    """Concepts plus the user's categories (a category matches like a concept and stands for its members)."""
+    from . import categories
+    rows = graph.concepts()
+    have = {e["name"].lower() for e in rows}
+    return rows + [{"name": c["name"], "count": c["count"]} for c in categories.list_categories() if c["name"].lower() not in have]
+
+
 def _entity_hits(ts: list[str], fixes: dict[str, str]) -> list[dict]:
     """People / concepts whose name matches every search word (prefix, stem or typo)."""
     if not ts:
         return []
     out = []
-    for kind, rows in (("person", graph.people()), ("concept", graph.concepts())):
+    for kind, rows in (("person", graph.people()), ("concept", _concept_rows())):
         for e in rows:
             toks = re.findall(r"\w+", e["name"].lower())
 
