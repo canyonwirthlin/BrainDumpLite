@@ -1159,15 +1159,17 @@ def merge_scan(body: ScanIn):
 class DismissIn(BaseModel):
     kind: str
     names: list[str]
+    signal: str = "other"    # which kind of suggestion this was (see dupe_feedback.SIGNALS), so the scan can learn
 
 
 @router.post("/merge/dismiss")
 def merge_dismiss(body: DismissIn):
     """'These are different things' - the scan stops suggesting that pairing."""
-    from . import dupes
+    from . import dupe_feedback, dupes
     if body.kind not in ("person", "concept") or len(body.names) < 2:
         raise HTTPException(400, "need a kind and at least two names")
-    return {"dismissed": dupes.dismiss(body.kind, body.names)}
+    dupe_feedback.record(body.kind, "reject", body.signal, body.names)
+    return {"dismissed": len(dupes._dismissed())}
 
 
 @router.get("/concepts")

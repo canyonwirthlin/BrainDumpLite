@@ -20,14 +20,16 @@ from __future__ import annotations
 import difflib
 import json
 import re
-import time
 
 from . import ai, db, graph
 
 DISMISS_KEY = "dupe_dismissed"    # settings: ["a|b", ...] lowercased, sorted name pairs the user said are NOT the same
 THRESHOLD = 0.6
-MAX_NAMES_EMBED = 160
-EMBED_BUDGET_S = 25
+STRENGTH_KEY = "dupe_strength"     # settings: "light" | "balanced" | "thorough" (default light)
+STRENGTHS = ("light", "balanced", "thorough")
+BUDGET_S = {"balanced": 20.0, "thorough": 60.0}   # seconds a scan may spend embedding names before it hands back what it has
+NO_EMBED_NOTE = "No AI embeddings available, so the meaning check used names and surroundings only."
+NEIGHBOUR_REASON = "always seen with the same things"
 
 NICKNAMES = [
     {"mom", "mother", "mama", "mum", "mommy", "mummy"}, {"dad", "father", "papa", "daddy", "pops"},
@@ -128,22 +130,23 @@ _GENERIC = {"day", "time", "work", "life", "plan", "plans", "planning", "thing",
             "app", "out", "get", "one", "big", "end", "off"}
 
 
-def _shared_word(a: str, b: str):
+def _shared_word(a: str, b: str, generic=None):
     """Two concepts built on the same distinctive word ("smoking break" / "smoking cessation"). Related, maybe
     the same - only a candidate for the AI review, never shown on its own."""
-    sa = {w for w in graph._tokset(a) if len(w) >= 3 and w not in _GENERIC}
-    sb = {w for w in graph._tokset(b) if len(w) >= 3 and w not in _GENERIC}
+    gen = _GENERIC if generic is None else generic
+    sa = {w for w in graph._tokset(a) if len(w) >= 3 and w not in gen}
+    sb = {w for w in graph._tokset(b) if len(w) >= 3 and w not in gen}
     return (0.5, "shares the word '" + sorted(sa & sb)[0] + "'") if sa & sb else None
 
 
-def _score_pair(kind: str, a: str, b: str, candidates: bool = False):
+def _score_pair(kind: str, a: str, b: str, candidates: bool = False, generic=None):
     sigs = [_spelling(a, b), _fuzzy_words(a, b)]
     if kind == "person":
         sigs.append(_person(a, b))
     else:
         sigs += [_containment(a, b), _acronym(a, b)]
         if candidates:
-            sigs.append(_shared_word(a, b))
+            sigs.append(_shared_word(a, b, generic))
     sigs = [s for s in sigs if s and s[0]]
     return max(sigs, key=lambda s: s[0]) if sigs else None
 
@@ -196,35 +199,6 @@ def dismiss(kind: str, names: list[str]) -> int:
     return len(d)
 
 
-def _semantic(kind: str, names: list[str], notes: list[str]) -> dict[tuple, float]:
-    """cosine(name embeddings) for pairs that look alike in meaning. Empty when no embedder is configured."""
-    if kind != "concept" or not ai.available() or len(names) < 2:
-        return {}
-    vecs: dict[str, list[float]] = {}
-    t0 = time.time()
-    for n in names[:MAX_NAMES_EMBED]:
-        if time.time() - t0 > EMBED_BUDGET_S:
-            notes.append("meaning check stopped early (taking too long)")
-            break
-        try:
-            v = ai.embed(n)
-        except Exception:
-            v = None
-        if not v:
-            if not vecs:
-                return {}   # provider can't embed at all
-            continue
-        vecs[n] = v
-    out = {}
-    keys = list(vecs)
-    for i, a in enumerate(keys):
-        for b in keys[i + 1:]:
-            c = ai.cosine(vecs[a], vecs[b])
-            if c >= 0.80:
-                out[(a, b)] = c
-    return out
-
-
 def _ai_review(kind: str, groups: list[dict], titles: dict, notes: list[str]) -> list[dict]:
     if not groups or not ai.available():
         return groups
@@ -259,35 +233,127 @@ def _ai_review(kind: str, groups: list[dict], titles: dict, notes: list[str]) ->
     return kept
 
 
-def scan(kind: str, use_ai: bool = True) -> dict:
+def current_strength() -> str:
+    """The strength the user picked in Settings (default light). Callers pass this to scan() explicitly."""
+    s = db.get_setting(STRENGTH_KEY, "light")
+    return s if s in STRENGTHS else "light"
+
+
+def _signal(reason: str) -> str:
+    """Which learned-feedback signal produced a suggestion (see dupe_feedback.SIGNALS)."""
+    r = reason.split(", same surroundings")[0].lower()
+    if r.startswith("spelling"):
+        return "spelling"
+    if r.startswith("same words"):
+        return "words"
+    if r.startswith("one name is part"):
+        return "containment"
+    if r.startswith("abbreviation"):
+        return "abbreviation"
+    if r.startswith("shares the word"):
+        return "shared_word"
+    if r.startswith("same meaning"):
+        return "meaning"
+    if r.startswith(NEIGHBOUR_REASON):
+        return "neighbours"
+    if r in ("first name of the fuller name", "nickname", "short form of the name", "initial + surname", "nickname + same surname"):
+        return "person"
+    return "other"
+
+
+def _vector_pairs(kind: str, names: list[str], mode: str, budget_s: float, notes: list[str]):
+    """{(a, b): cosine} from cached name vectors, or None when no embedder works (caller falls back)."""
+    from . import name_vectors, vecsearch
+    if kind != "concept" or len(names) < 2:
+        return {}
+    if not ai.available():
+        notes.append(NO_EMBED_NOTE)
+        return None
+    r = name_vectors.fill(kind, names, mode, budget_s)
+    vecs = name_vectors.get(kind, names, mode)
+    if not vecs:
+        notes.append(NO_EMBED_NOTE)
+        return None
+    if r["left"]:
+        notes.append(f"meaning check covers {len(vecs)} of {len(names)} names so far - scan again to continue")
+    return vecsearch.similar_pairs(vecs, floor=0.80)
+
+
+def _neighbour_pairs(uses: dict, around: dict, idf: dict) -> dict[tuple[str, str], float]:
+    """Concept pairs that sit next to the same (rare) people, at least two of them, and are each used more than once."""
+    idx: dict[str, list[str]] = {}
+    for n, s in around.items():
+        if n in uses and len(uses[n]) >= 2:
+            for x in s:
+                idx.setdefault(x, []).append(n)
+    from . import dupe_blocking as blk
+    out: dict[tuple[str, str], float] = {}
+    for members in idx.values():
+        if len(members) > 200:
+            continue
+        for i, a in enumerate(members):
+            for b in members[i + 1:]:
+                key = (a, b) if a < b else (b, a)
+                if key in out or len(around[a] & around[b]) < 2:
+                    continue
+                sim = blk.neighbour_similarity(around[a], around[b], idf)
+                if sim >= 0.6:
+                    out[key] = sim
+    return out
+
+
+def scan(kind: str, use_ai: bool = True, strength: str | None = None, budget_s: float | None = None) -> dict:
+    """Find duplicate names. `strength`: light (no model at all), balanced (+ cached name vectors),
+    thorough (+ snippet vectors and an AI yes/no review). None = the original behaviour for callers that never
+    chose: vectors for names when an embedder works, and the AI review when a chat model is on."""
+    from . import dupe_blocking as blk
+    from . import dupe_feedback as fb
     if kind not in ("person", "concept"):
         raise ValueError("kind must be person or concept")
+    if strength is not None and strength not in STRENGTHS:
+        raise ValueError("strength must be light, balanced or thorough")
+    legacy = strength is None
     uses, titles = _usage(kind)
     around = _neighbours(kind)
     names = sorted(uses, key=lambda n: -len(uses[n]))
     skip = _dismissed()
     notes: list[str] = []
-    ai_on = bool(use_ai and ai.available())
-    sem = _semantic(kind, names, notes) if ai_on else {}
-    if use_ai and not ai_on:
+    chat_on = bool(use_ai and ai.available())
+    wants_vectors = use_ai and ((legacy and chat_on) or strength in ("balanced", "thorough"))
+    review = chat_on and (legacy or strength == "thorough")
+    sem: dict = {}
+    vectors_used = False
+    if wants_vectors:
+        mode = "context" if strength == "thorough" else "name"
+        got = _vector_pairs(kind, names, mode, budget_s or BUDGET_S.get(strength or "balanced", 20.0), notes)
+        if got is not None:
+            sem, vectors_used = got, kind == "concept" and len(names) >= 2
+    if use_ai and not chat_on and legacy:
         notes.append("No AI model is on, so only spelling-level matches were checked. Turn one on in Settings → AI to also catch same-meaning names.")
-    sem_pairs = {tuple(sorted(k)): v for k, v in sem.items()}
+    generic = blk.generic_words(uses, total_dumps=len(titles)) if review else None
+
+    idf = blk.idf_weights(around) if kind == "concept" else {}
+    npairs = _neighbour_pairs(uses, around, idf) if kind == "concept" else {}
+    cand = blk.blocked_pairs(names) | set(npairs) | set(sem)
 
     edges: list[tuple[str, str, float, str]] = []
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            if f"{kind}:{_pair_key(a, b)}" in skip:
-                continue
-            hit = _score_pair(kind, a, b, candidates=ai_on)
-            score, reason = hit if hit else (0.0, "")
-            c = sem_pairs.get(tuple(sorted((a, b))))
-            if c is not None and (not hit or c >= 0.9):
-                s = 0.5 + (c - 0.8) * 2.2          # 0.80 -> 0.50, 0.90 -> 0.72, 1.0 -> 0.94
-                if s > score:
-                    score, reason = s, "same meaning"
-            if score < 0.5:
-                continue
-            together = len(uses[a] & uses[b])
+    for a, b in sorted(cand):
+        if f"{kind}:{_pair_key(a, b)}" in skip:
+            continue
+        hit = _score_pair(kind, a, b, candidates=review, generic=generic)
+        score, reason = hit if hit else (0.0, "")
+        c = sem.get((a, b))
+        if c is not None and (not hit or c >= 0.9):
+            s = 0.5 + (c - 0.8) * 2.2              # 0.80 -> 0.50, 0.90 -> 0.72, 1.0 -> 0.94
+            if s > score:
+                score, reason = s, "same meaning"
+        sim = npairs.get((a, b))
+        if sim is not None and score < THRESHOLD:
+            score, reason = 0.6 + 0.3 * (sim - 0.6), NEIGHBOUR_REASON    # 0.60 .. 0.72
+        if score < 0.5:
+            continue
+        together = len(uses[a] & uses[b])
+        if reason != NEIGHBOUR_REASON:
             if together:                              # said in the same dump: probably two different things
                 score -= 0.4 if kind == "person" else 0.2
                 if score < THRESHOLD:
@@ -295,14 +361,15 @@ def scan(kind: str, use_ai: bool = True) -> dict:
             else:
                 score += 0.06                         # never mentioned together: consistent with one thing said two ways
             ca, cb = around.get(a, set()), around.get(b, set())
-            if ca and cb and len(ca & cb) / len(ca | cb) >= 0.3:
+            if ca and cb and blk.neighbour_similarity(ca, cb, idf) >= 0.3:
                 score += 0.08                         # shows up alongside the same things
                 reason += ", same surroundings"
-            only_candidate = reason.startswith("shares the word")
-            if only_candidate:
-                score = 0.62                         # passes to the AI review, which decides; never shown unreviewed
-            if score >= THRESHOLD:
-                edges.append((a, b, min(score, 0.99), reason))
+        elif together:
+            continue
+        if reason.startswith("shares the word"):
+            score = 0.62                              # passes to the AI review, which decides; never shown unreviewed
+        if score >= THRESHOLD + fb.threshold_offset(_signal(reason)):
+            edges.append((a, b, min(score, 0.99), reason))
 
     parent = {n: n for n in names}
 
@@ -326,15 +393,16 @@ def scan(kind: str, use_ai: bool = True) -> dict:
             continue
         top = max(es, key=lambda e: e[2])
         groups.append({"members": [{"name": n, "count": len(uses[n])} for n in members],
-                       "confidence": round(sum(e[2] for e in es) / len(es), 2), "reason": top[3],
+                       "confidence": round(sum(e[2] for e in es) / len(es), 2), "reason": top[3], "signal": _signal(top[3]),
                        "examples": [titles[d] for d in list(uses[members[-1]])[:2]]})
     groups.sort(key=lambda g: (-g["confidence"], -sum(m["count"] for m in g["members"])))
     groups = groups[:40]
     reviewed = False
-    if not ai_on:   # unreviewed candidates (shared-word / meaning-only) stay out when nothing can judge them
-        groups = [g for g in groups if not g["reason"].startswith(("shares the word", "same meaning"))]
-    if ai_on and groups:
+    if not review:   # a shared-word guess is only a candidate for the AI review; with nothing to judge it, leave it out
+        groups = [g for g in groups if not g["reason"].startswith("shares the word")]
+    if review and groups:
         n_before = len(groups)
         groups = _ai_review(kind, groups, titles, notes)
         reviewed = any(g.get("ai") for g in groups) or len(groups) != n_before
-    return {"groups": groups, "checked": len(names), "ai_reviewed": reviewed, "notes": notes}
+    used = "thorough" if review else ("balanced" if vectors_used else "light")
+    return {"groups": groups, "checked": len(names), "ai_reviewed": reviewed, "notes": notes, "strength": used}

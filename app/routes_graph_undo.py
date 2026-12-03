@@ -123,7 +123,10 @@ def undo_merge_names(undo_id: str):
             else:
                 db.set_setting(graph.ALIAS_KEY, al)
         restored = len(rows)
+        names = [e["target"], *e["aliases"]]    # the merged spellings, for the duplicate scan to learn from
         e["undone"] = True
         e["dumps"], e["aliases"] = {}, {}          # the payload is no longer needed
         db.set_setting(CACHE_KEY, cache)
+    from . import dupe_feedback   # undoing a merge means "those were not the same"
+    dupe_feedback.record(e["kind"], "undo", "other", names)
     return {"ok": True, "restored_dumps": restored, "name": e["target"]}
