@@ -70,3 +70,15 @@ def test_neighbour_similarity_weights_rare_neighbours():
 def test_idf_weights_rarer_is_heavier():
     w = blk.idf_weights({"a": {"marlon", "work"}, "b": {"work"}, "c": {"work"}, "d": {"work"}})
     assert w["marlon"] > w["work"]
+
+
+def test_a_couple_of_shared_trigrams_between_long_names_is_not_a_candidate():
+    # 2 of 7 trigrams in common ("ran", "ant") is coincidence, not a near-duplicate spelling
+    pairs = blk.blocked_pairs(["quaranteen", "rantipole"])
+    assert ("quaranteen", "rantipole") not in pairs
+
+
+def test_short_names_that_share_most_trigrams_still_pair():
+    pairs = blk.blocked_pairs(["Bella", "Bela", "Sushi"])
+    assert ("Bela", "Bella") in pairs
+    assert not any("Sushi" in p for p in pairs)

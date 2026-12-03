@@ -6,8 +6,8 @@
 
 ## Hot spots (most imported, so edit with care)
 
-- Backend: `db` (57), `ai` (17), `graph` (11), `item_types` (7), `engine` (6), `pipeline` (6)
-- Frontend: `ui` (58), `api` (38), `state` (18), `graph/hooks` (11), `graph/prefs` (10), `router` (10)
+- Backend: `db` (61), `ai` (20), `graph` (15), `dupes` (8), `item_types` (7), `engine` (6)
+- Frontend: `ui` (59), `api` (39), `state` (18), `graph/hooks` (11), `graph/prefs` (10), `router` (10)
 
 ## Database (SQLite, `app/db.py`: `SCHEMA` + additive `_migrate()`)
 
@@ -20,6 +20,7 @@
 - `items`: id, dump_id, kind, content, detail, priority, due_date, status, done, created_at, est_minutes, urgency, time_hint, snoozed_until, pinned, folder_id, recurrence, tags, actual_minutes
 - `items_fts` (FTS): item_id, dump_id, body
 - `links`: dump_id, related_id, score
+- `name_vectors`: kind, key, model, ctx_hash, dim, vec, updated_at
 - `recent_searches`: query, used_at
 - `reflections`: period_key, content, created_at
 - `runs`: id, dump_id, stage, provider, model, started_at, ms, prompt_tokens, completion_tokens, ok, error
@@ -31,13 +32,13 @@
 - `suggestions`: id, kind, title, payload, source, item_id, dump_id, status, result, created_at, resolved_at
 - `task_folders`: id, name, sort, created_at
 
-## Backend: `app/` (74 modules)
+## Backend: `app/` (81 modules)
 
 ### `app/__init__.py` (1 loc)
 
 ### `app/ai.py` (428 loc)
 Provider-switchable AI client. One SDK (openai), five configs:
-- deps: db, engine, gemini · used by (17): ask, digest, dupes, embeddings, followup, graph_insights +11 · tests: ai_pipeline, ask, catalog_stats, digest, dupes, extras +8
+- deps: db, engine, gemini · used by (20): ask, categories, digest, dupe_background, dupes, embeddings +14 · tests: ai_pipeline, ask, catalog_stats, categories, digest, dupe_background +11
 - defs: reset_usage, last_usage, AIError, config, available, chat, chat_stream, chat_json, extract_json, embed, cosine, list_models, test_connection
 
 ### `app/ask.py` (112 loc)
@@ -55,6 +56,11 @@ Curated model catalog (Phase 7). A JSON file: bundled copy as the fallback,
 - deps: db · used by (3): engine, routes, stats · tests: catalog_stats, engine_files
 - defs: bundled_path, fetch_remote, load, chat_models, prices, price_for
 
+### `app/categories.py` (305 loc)
+Concept categories: a parent label ("Foods") over concepts that stay exactly as they are ("pizza", "sushi").
+- deps: ai, db, dupe_blocking, dupe_feedback, dupes, graph, name_vectors, vecsearch · used by (4): dupe_background, graph, routes_smart_dupes, search · tests: categories, dupe_background, dupes
+- defs: prune, list_categories, expand, accept, remove_member, delete, suggest
+
 ### `app/changelog.py` (64 loc)
 CHANGELOG.md → structured entries for the in-app "What's New" panel.
 - used by (1): routes · tests: changelog
@@ -62,12 +68,12 @@ CHANGELOG.md → structured entries for the in-app "What's New" panel.
 
 ### `app/dataio.py` (150 loc)
 Full-fidelity JSON export/import (the lossless round trip; Markdown export lives in export_md.py).
-- deps: db, version · used by (1): routes_data · tests: dataio, graph_undo, templates
+- deps: db, version · used by (1): routes_data · tests: dataio, dupe_background, graph_undo, templates
 - defs: export_data, import_data
 
-### `app/db.py` (368 loc)
+### `app/db.py` (378 loc)
 SQLite storage — one file, no server, no Docker.
-- used by (57): ai, ask, backup, catalog, dataio, digest +51 · tests: ai_pipeline, ask, backup, capture_ui, catalog_stats, codemap +39
+- used by (61): ai, ask, backup, catalog, categories, dataio +55 · tests: ai_pipeline, ask, backup, capture_ui, catalog_stats, categories +43
 - defs: default_data_dir, data_dir, vault_dir, db_path, set_vault_pointer, lock, close, conn, init_db, backfill_items_fts, manual_dump, query, query_one, execute +4
 
 ### `app/digest.py` (140 loc)
@@ -75,10 +81,25 @@ Weekly digest, finished: gathers one Monday-Sunday week into facts, writes an op
 - deps: ai, db, routes_extra · used by (1): routes_digest · tests: digest, private
 - defs: week_start, period_key, gather, cached, generate, to_markdown
 
-### `app/dupes.py` (341 loc)
+### `app/dupe_background.py` (200 loc)
+Duplicate detection that runs by itself, plus the one-shot "Deep scan".
+- deps: ai, categories, db, dupes, graph, name_vectors · used by (2): main, routes_smart_dupes · tests: dupe_background
+- defs: background_on, get_settings, set_settings, vectors_status, is_busy, cached, tick, start_scheduler, stop_scheduler, deep_scan_status, start_deep_scan, cancel_deep_scan
+
+### `app/dupe_blocking.py` (120 loc)
+Cheap building blocks for the duplicate scan: which pairs are worth scoring, which words are too common to
+- deps: dupes, graph · used by (2): categories, dupes · tests: dupe_blocking
+- defs: blocked_pairs, generic_words, idf_weights, neighbour_similarity
+
+### `app/dupe_feedback.py` (52 loc)
+What the user told us about duplicate and category suggestions, and what the scan learns from it.
+- deps: db, dupes · used by (5): categories, dupes, routes, routes_graph_undo, routes_smart_dupes · tests: categories, dupe_background, dupe_feedback, dupes
+- defs: record, threshold_offset, stats, reset
+
+### `app/dupes.py` (427 loc)
 Smarter duplicate scan for concepts and people (Search -> Browse -> "Scan for duplicates").
-- deps: ai, db, graph · used by (3): graph, routes, routes_extra · tests: dupes, private
-- defs: dismiss, scan
+- deps: ai, db, dupe_blocking, dupe_feedback, graph, name_vectors, vecsearch · used by (8): categories, dupe_background, dupe_blocking, dupe_feedback, graph, routes +2 · tests: categories, dupe_background, dupe_blocking, dupe_feedback, dupes, private
+- defs: dismiss, current_strength, scan
 
 ### `app/embeddings.py` (75 loc)
 Rebuild missing search embeddings (Settings -> Data -> "Rebuild search index").
@@ -115,9 +136,9 @@ Google Calendar via OAuth 2.0 (Phase 8): one-click sign-in with PKCE and a
 - deps: db, secrets · used by (3): planner, routes, suggestions · tests: integrations
 - defs: client, set_client, auth_url, handle_callback, connected, disconnect, account, events, create_event, execute_push
 
-### `app/graph.py` (445 loc)
+### `app/graph.py` (452 loc)
 Knowledge-graph queries (Phase 5): node types, nodes/edges, concept and
-- deps: db, dupes, item_types · used by (11): dupes, graph_cards, graph_insights, pipeline, prompts, routes +5 · tests: dump_card, graph, graph_cards, graph_undo, private, v020
+- deps: categories, db, dupes, item_types · used by (15): categories, dupe_background, dupe_blocking, dupes, graph_cards, graph_insights +9 · tests: categories, dump_card, graph, graph_cards, graph_undo, private +1
 - defs: types, update_base_type, reset_base_type, topic_words, canonical_map, build, concepts, people, for_concept, for_person, backlinks, today, resurface, browse +4
 
 ### `app/graph_cards.py` (147 loc)
@@ -155,9 +176,9 @@ Optional local app lock (Phase 4): a passphrase gates the API while locked.
 - deps: db · used by (4): main, phone, private, routes · tests: lock, private
 - defs: is_set, verify, set_passphrase, clear, locked, lock, unlock, boot, allowed
 
-### `app/main.py` (103 loc)
+### `app/main.py` (106 loc)
 App factory: API under /api, static SPA at /. No CORS needed (same origin).
-- deps: backup, db, engine, item_types, lock, obsidian, plugins, reprocess, routes, routes_ask, routes_data, routes_digest, routes_dumps, routes_extra, routes_focus, routes_followup, routes_graph_cards, routes_graph_export, routes_graph_insights, routes_graph_links, routes_graph_undo, routes_model_stats, routes_models, routes_obsidian, routes_phone, routes_pipeline, routes_private, routes_search, routes_tasks, routes_templates, stats · used by (2): phone, run · tests: ai_pipeline, api, ask, backup, catalog_stats, dataio +40
+- deps: backup, db, dupe_background, engine, item_types, lock, obsidian, plugins, reprocess, routes, routes_ask, routes_data, routes_digest, routes_dumps, routes_extra, routes_focus, routes_followup, routes_graph_cards, routes_graph_export, routes_graph_insights, routes_graph_links, routes_graph_undo, routes_model_stats, routes_models, routes_obsidian, routes_phone, routes_pipeline, routes_private, routes_search, routes_smart_dupes, routes_tasks, routes_templates, stats · used by (2): phone, run · tests: ai_pipeline, api, ask, backup, catalog_stats, categories +44
 - defs: static_dir, create_app
 
 ### `app/mcp_client.py` (338 loc)
@@ -169,6 +190,11 @@ MCP client (Phase 9): talks JSON-RPC 2.0 over stdio to local MCP servers.
 Does a name in running text refer to a PERSON?
 - used by (1): pipeline · tests: name_context
 - defs: is_ambiguous, occurrence_is_person, mentions, mentioned, filter_people
+
+### `app/name_vectors.py` (137 loc)
+Cached meaning vectors for concept and person names (smart duplicate detection).
+- deps: ai, db, graph · used by (3): categories, dupe_background, dupes · tests: name_vectors
+- defs: model_key, snippets, ctx_hash, get, missing, fill, purge_other_models, status
 
 ### `app/obsidian.py` (188 loc)
 Obsidian vault mirror: a ONE-WAY live sync of dumps into a folder as Markdown.
@@ -228,9 +254,9 @@ AI pipeline queue + opt-in re-processing.
 - deps: ai, db, pipeline · used by (4): main, routes, routes_digest, routes_pipeline · tests: ai_pipeline
 - defs: should_queue, queued_ids, process_queued, kick, start_watcher, candidates, preview, status, start, cancel, reprocess_one
 
-### `app/routes.py` (1476 loc)
+### `app/routes.py` (1478 loc)
 All API routes. Sync `def` endpoints (FastAPI runs them in a threadpool) —
-- deps: ai, catalog, changelog, db, dupes, engine, export_md, gemini, gitsync, google_cal, graph, import_md, item_types, lock, mcp_client, pipeline, planner, plugins, private, profiles, prompts, reprocess, routes_tasks, search, secrets, sessions, stats, streaks, suggestions, themes, todoist, transcribe, vault, version · used by (4): main, phone, routes_graph_links, routes_graph_undo
+- deps: ai, catalog, changelog, db, dupe_feedback, dupes, engine, export_md, gemini, gitsync, google_cal, graph, import_md, item_types, lock, mcp_client, pipeline, planner, plugins, private, profiles, prompts, reprocess, routes_tasks, search, secrets, sessions, stats, streaks, suggestions, themes, todoist, transcribe, vault, version · used by (4): main, phone, routes_graph_links, routes_graph_undo
 - defs: DumpIn, DumpPatch, LinkIn, SaveIn, ItemPatch, TaskIn, SettingsIn, ReflectIn, ItemTypeIn, VaultMoveIn, SessionIn, MessageIn, SessionToolIn, PassIn +20
 - endpoints:
   - `GET /api/status` → status ← state
@@ -329,7 +355,7 @@ All API routes. Sync `def` endpoints (FastAPI runs them in a threadpool) —
   - `DELETE /api/graph/types/{type_id}` → reset_graph_type ← nodeeditor
   - `POST /api/merge` → merge_nodes ← views/search
   - `GET /api/merge/suggestions` → merge_suggestions ← views/search
-  - `POST /api/merge/scan` → merge_scan ← views/search
+  - `POST /api/merge/scan` → merge_scan
   - `POST /api/merge/dismiss` → merge_dismiss ← views/search
   - `GET /api/concepts` → list_concepts
   - `GET /api/concepts/{name}` → concept_dumps
@@ -481,9 +507,9 @@ Brain map "Link" mode (blueprint wires): connect two nodes by dragging, no note 
   - `POST /api/graph/blueprint/link` → create_link
   - `DELETE /api/graph/blueprint/link` → remove_link
 
-### `app/routes_graph_undo.py` (130 loc)
+### `app/routes_graph_undo.py` (133 loc)
 Undoable concept / person merges for the Brain map (Merge tool + Ctrl+Z).
-- deps: db, graph, routes · used by (1): main
+- deps: db, dupe_feedback, graph, routes · used by (1): main
 - endpoints:
   - `POST /api/merge/undoable` → merge_undoable
   - `POST /api/merge/undo/{undo_id}` → undo_merge_names
@@ -554,6 +580,26 @@ Private-dump endpoints (see app/private.py).
   - `POST /api/search/migrate` → migrate_local ← searchlists
   - `GET /api/search/tasks` → search_tasks_endpoint ← searchlists
 
+### `app/routes_smart_dupes.py` (143 loc)
+Smarter duplicate detection: settings, Deep scan, background suggestions, categories and learned feedback.
+- deps: categories, dupe_background, dupe_feedback, dupes · used by (1): main
+- defs: SettingsIn, KindIn, FeedbackIn, CategoryIn, MemberIn
+- endpoints:
+  - `GET /api/dupes/settings` → get_settings ← views/smart_dupes
+  - `PUT /api/dupes/settings` → put_settings ← views/smart_dupes
+  - `POST /api/dupes/deep-scan` → deep_scan ← views/smart_dupes
+  - `GET /api/dupes/deep-scan/status` → deep_scan_status ← views/smart_dupes
+  - `POST /api/dupes/deep-scan/cancel` → deep_scan_cancel ← views/smart_dupes
+  - `GET /api/dupes/vectors/status` → vectors_status
+  - `GET /api/dupes/cached` → dupes_cached ← views/search
+  - `POST /api/dupes/feedback` → feedback ← views/search, views/smart_dupes
+  - `POST /api/dupes/feedback/reset` → feedback_reset ← views/smart_dupes
+  - `GET /api/categories` → list_categories ← views/smart_dupes
+  - `GET /api/categories/suggestions` → category_suggestions ← views/smart_dupes
+  - `POST /api/categories` → accept_category ← views/smart_dupes
+  - `DELETE /api/categories/{name}` → delete_category
+  - `POST /api/categories/{name}/members/remove` → remove_member ← views/smart_dupes
+
 ### `app/routes_tasks.py` (180 loc)
 0.22 task endpoints: folders (separate lists) and recurring tasks.
 - deps: db · used by (3): main, routes, routes_focus · tests: tasks_core
@@ -579,9 +625,9 @@ BrainDump Lite backend entry point — the PyInstaller target.
 - deps: db, engine, launch, main, mcp_client, version
 - defs: main
 
-### `app/search.py` (170 loc)
+### `app/search.py` (178 loc)
 Search (0.20): keyword + meaning + names, forgiving of typos and word endings.
-- deps: ai, db, graph · used by (3): ask, routes, routes_search · tests: dump_card, v020
+- deps: ai, categories, db, graph · used by (3): ask, routes, routes_search · tests: categories, dump_card, v020
 - defs: terms, correct, search
 
 ### `app/secrets.py` (73 loc)
@@ -629,6 +675,11 @@ The vault = the SQLite file. Backup, restore, and relocation (Phase 3).
 - deps: db · used by (3): backup, gitsync, routes · tests: vault
 - defs: info, backup_zip, restore_zip, move, reset_location
 
+### `app/vecsearch.py` (93 loc)
+Approximate nearest-neighbour search over unit vectors, standard library only (no numpy).
+- used by (2): categories, dupes · tests: vecsearch
+- defs: dot, candidate_pairs, similar_pairs
+
 ### `app/version.py` (2 loc)
 - used by (4): dataio, routes, routes_models, run · tests: api, changelog, smoke
 
@@ -637,11 +688,11 @@ The vault = the SQLite file. Backup, restore, and relocation (Phase 3).
 - used by (1): pipeline · tests: markdown
 - defs: extract, merge
 
-## Frontend: `static/js/` (102 modules, no build step; `views/*` are the tabs)
+## Frontend: `static/js/` (103 modules, no build step; `views/*` are the tabs)
 
 ### `static/js/api.js` (25 loc)
 Fetch helper for the /api backend.
-- used by (38): dumpedit, followup, geminipicker, graph/blueprint-store, graph/data, graph/export +32
+- used by (39): dumpedit, followup, geminipicker, graph/blueprint-store, graph/data, graph/export +33
 - exports: api
 
 ### `static/js/color.js` (41 loc)
@@ -1027,12 +1078,12 @@ Tutorial cards for the Brain map. One light mock (a ribbon on top of a small SVG
 - imports: graph/ribbon-model, graph/toolbar, tour-scenes, ui · used by (1): tour
 - exports: SCENES
 
-### `static/js/tour-scenes.js` (408 loc)
+### `static/js/tour-scenes.js` (440 loc)
 The tutorial's mock screens (all but the Brain map and Templates, which have their own files). Every scene is a small,
 - imports: ui · used by (2): tour, tour-graph
 - exports: DUMPS, SCENES, demoNote
 
-### `static/js/tour-steps.js` (148 loc)
+### `static/js/tour-steps.js` (158 loc)
 The tutorial's script: one entry per card, in order. PURE DATA (no imports, no DOM) so tests can load it under Node.
 - used by (1): tour
 - exports: SCREENS, STEPS, firstStepOf
@@ -1044,7 +1095,7 @@ Tutorial cards for dump templates: the Capture picker (pinned buttons + searchab
 
 ### `static/js/ui.js` (174 loc)
 Shared helpers + constants. Pure functions only; no app state here.
-- imports: state · used by (58): color, dumpedit, followup, geminipicker, graph/blueprint, graph/drag-merge +52
+- imports: state · used by (59): color, dumpedit, followup, geminipicker, graph/blueprint, graph/drag-merge +53
 - exports: ICONS, MODES, PROVIDER_NAMES, STAGES, TONE_ICONS, WIN_ICONS, colorCss, esc, fmtDate, fmtDay, fmtTime, isMac, kindBadge, md +9
 
 ### `static/js/views/ask.js` (67 loc)
@@ -1112,11 +1163,11 @@ Review pieces shared by the capture flow, History detail and Tasks.
 - exports: bindDue, bindItemRows, calBtns, dueWrap, editItem, itemRow, renderReview, reviewHtml
 - calls: GET /dumps, GET /integrations, PATCH /items, POST /items/{}/send
 
-### `static/js/views/search.js` (246 loc)
+### `static/js/views/search.js` (270 loc)
 Search + Browse. Left: every node type with how many entries it has (People, Concepts, then
-- imports: api, router, searchlists, state, ui · used by (1): main
+- imports: api, router, searchlists, state, ui, views/smart_dupes · used by (1): main
 - exports: render
-- calls: GET /${t.id === "person" , GET /browse, GET /browse/items, GET /merge/hints, GET /merge/suggestions, GET /search, POST /merge, POST /merge/dismiss +2
+- calls: GET /${t.id === "person" , GET /browse, GET /browse/items, GET /dupes/cached, GET /merge/hints, GET /merge/suggestions, GET /search, POST /dupes/feedback +3
 
 ### `static/js/views/session.js` (175 loc)
 Conversational capture: a streaming chat with the therapy/brainstorm persona,
@@ -1124,11 +1175,17 @@ Conversational capture: a streaming chat with the therapy/brainstorm persona,
 - exports: render
 - calls: DELETE /sessions, GET /sessions, GET /sessions/{}/items, POST /sessions/{}/end, POST /sessions/{}/message, POST /sessions/{}/tool
 
-### `static/js/views/settings.js` (1162 loc)
+### `static/js/views/settings.js` (1168 loc)
 Settings: sectioned (Appearance, AI, Voice, Data, About) with a per-section
-- imports: api, color, followup, geminipicker, native, onboarding, shell, state, templates-ui, theme, themeeditor, tools, ui, views/pipeline · used by (2): main, onboarding
+- imports: api, color, followup, geminipicker, native, onboarding, shell, state, templates-ui, theme, themeeditor, tools, ui, views/pipeline, views/smart_dupes · used by (2): main, onboarding
 - exports: PROVIDER_META, paintEnginePanel, render
 - calls: DELETE /engine/models, DELETE /item-types, DELETE /mcp/servers, DELETE /plugins, GET /autobackup, GET /catalog, GET /diagnostics, GET /embeddings/status +57
+
+### `static/js/views/smart_dupes.js` (110 loc)
+Smarter duplicate detection, the UI half (backend: app/dupe_background.py, app/categories.py, app/routes_smart_dupes.py)
+- imports: api, ui · used by (2): views/search, views/settings
+- exports: cancelDeepScan, deepScan, mountDupeSettings, paintCategories, phaseText
+- calls: DELETE /categories, GET /categories, GET /categories/suggestions, GET /dupes/deep-scan/status, GET /dupes/settings, POST /categories, POST /categories/{}/members/remove, POST /dupes/deep-scan +4
 
 ### `static/js/views/snooze.js` (59 loc)
 "Not today" / reschedule menu for tasks. One popover, used on a single task (snooze or, when it is

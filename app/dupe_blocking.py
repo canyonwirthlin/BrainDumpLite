@@ -13,10 +13,16 @@ import re
 from . import dupes, graph
 
 MAX_BLOCK = 200
+MIN_TRIGRAM_SHARE = 0.4     # a trigram-only pair must share this fraction of the shorter name's trigrams
 
 
 def _alnum(name: str) -> str:
     return re.sub(r"[^\w]", "", name.lower())
+
+
+def _trigrams(name: str) -> set[str]:
+    flat = _alnum(name)
+    return {flat[i:i + 3] for i in range(len(flat) - 2)}
 
 
 def _keys(name: str) -> tuple[set[str], set[str]]:
@@ -26,9 +32,7 @@ def _keys(name: str) -> tuple[set[str], set[str]]:
     for t in graph._tokset(name):
         if len(t) >= 2:
             soft.add("t:" + t)
-    flat = _alnum(name)
-    for i in range(len(flat) - 2):
-        soft.add("g:" + flat[i:i + 3])
+    soft |= {"g:" + g for g in _trigrams(name)}
     words = [w for w in re.findall(r"[^\W_]+", name.lower()) if w not in graph._STOP_TOK] or re.findall(r"[^\W_]+", name.lower())
     if len(words) >= 2:
         hard.add("a:" + "".join(w[0] for w in words))
@@ -39,16 +43,19 @@ def _keys(name: str) -> tuple[set[str], set[str]]:
 
 def blocked_pairs(names: list[str], max_block: int = MAX_BLOCK) -> set[tuple[str, str]]:
     """Sorted (a, b) pairs of names that share a word, a trigram, an initials key or an exact lowercase form."""
-    soft_idx: dict[str, list[str]] = {}
+    word_idx: dict[str, list[str]] = {}
+    gram_idx: dict[str, list[str]] = {}
     hard_idx: dict[str, list[str]] = {}
+    grams: dict[str, int] = {}
     for n in names:
         soft, hard = _keys(n)
         for k in soft:
-            soft_idx.setdefault(k, []).append(n)
+            (gram_idx if k.startswith("g:") else word_idx).setdefault(k, []).append(n)
         for k in hard:
             hard_idx.setdefault(k, []).append(n)
+        grams[n] = len(_trigrams(n))
     out: set[tuple[str, str]] = set()
-    for idx, limit in ((soft_idx, max_block), (hard_idx, 10 ** 9)):
+    for idx, limit in ((word_idx, max_block), (hard_idx, 10 ** 9)):
         for members in idx.values():
             if len(members) < 2 or len(members) > limit:
                 continue
@@ -56,6 +63,18 @@ def blocked_pairs(names: list[str], max_block: int = MAX_BLOCK) -> set[tuple[str
                 for b in members[i + 1:]:
                     if a != b:
                         out.add((a, b) if a < b else (b, a))
+    shared: dict[tuple[str, str], int] = {}
+    for members in gram_idx.values():
+        if len(members) < 2 or len(members) > max_block:
+            continue
+        for i, a in enumerate(members):
+            for b in members[i + 1:]:
+                if a != b:
+                    k = (a, b) if a < b else (b, a)
+                    shared[k] = shared.get(k, 0) + 1
+    for (a, b), c in shared.items():
+        if c >= MIN_TRIGRAM_SHARE * min(grams[a], grams[b]):
+            out.add((a, b))
     return out
 
 
