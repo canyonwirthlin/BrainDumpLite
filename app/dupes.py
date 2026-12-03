@@ -56,8 +56,13 @@ def _words(name: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", name.lower())
 
 
-def _ratio(a: str, b: str) -> float:
-    return difflib.SequenceMatcher(None, a, b).ratio()
+def _ratio(a: str, b: str, floor: float = 0.0) -> float:
+    """Similarity 0..1. With `floor`, pairs that cannot reach it (by cheap upper bounds) return 0.0 without the full
+    comparison; anything at or above `floor` is the exact ratio."""
+    sm = difflib.SequenceMatcher(None, a, b)
+    if floor and (sm.real_quick_ratio() < floor or sm.quick_ratio() < floor):
+        return 0.0
+    return sm.ratio()
 
 
 def _nick_match(a: str, b: str) -> bool:
@@ -67,7 +72,7 @@ def _nick_match(a: str, b: str) -> bool:
 # ── pairwise signals: each returns (score 0-1, short reason) or None ─────────────────────────────
 
 def _spelling(a: str, b: str):
-    r = _ratio(a.lower(), b.lower())
+    r = _ratio(a.lower(), b.lower(), 0.86)
     return (0.55 + 0.45 * r if r >= 0.86 else None, "spelling variant")
 
 
@@ -77,8 +82,8 @@ def _fuzzy_words(a: str, b: str):
         return None
     left = list(wb)
     for w in wa:
-        best = max(left, key=lambda x: _ratio(w, x))
-        if _ratio(w, best) < 0.8:
+        best = max(left, key=lambda x: _ratio(w, x, 0.8))
+        if _ratio(w, best, 0.8) < 0.8:
             return None
         left.remove(best)
     return 0.86, "same words (reordered or misspelled)"
@@ -107,7 +112,7 @@ def _person(a: str, b: str):
         return None
     # one-word name vs. a fuller name that starts with it ("Marlon" / "Marlon Funaki")
     for s, l in ((wa, wb), (wb, wa)):
-        if len(s) == 1 and len(l) > 1 and (s[0] == l[0] or _nick_match(s[0], l[0]) or _ratio(s[0], l[0]) >= 0.85):
+        if len(s) == 1 and len(l) > 1 and (s[0] == l[0] or _nick_match(s[0], l[0]) or _ratio(s[0], l[0], 0.85) >= 0.85):
             return 0.72, "first name of the fuller name"
     if len(wa) == len(wb) == 1:
         x, y = wa[0], wb[0]

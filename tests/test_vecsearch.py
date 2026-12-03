@@ -63,3 +63,9 @@ def test_small_vault_is_not_adapted():
     # with few names the "random pairs" are mostly the real duplicates, so the cutoff must stay at the floor
     vecs = _clustered(n=60, clusters=20)
     assert vecsearch.similar_pairs(vecs, floor=0.8, pct=0.999) == vecsearch.similar_pairs(vecs, floor=0.8, pct=0.0)
+
+
+def test_dot_matches_the_plain_sum():
+    rnd = random.Random(8)
+    a, b = _unit([rnd.gauss(0, 1) for _ in range(768)]), _unit([rnd.gauss(0, 1) for _ in range(768)])
+    assert abs(vecsearch.dot(a, b) - sum(x * y for x, y in zip(a, b))) < 1e-6

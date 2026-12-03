@@ -224,3 +224,29 @@ def test_an_unambiguous_pair_is_still_found(clean5):
     _surroundings_vault()
     r = dupes.scan("concept", strength="light")
     assert any(g["signal"] == "neighbours" and len(g["members"]) == 2 for g in r["groups"])
+
+
+def test_ratio_floor_shortcut_agrees_with_the_full_comparison():
+    rnd = random.Random(4)
+    syl = [c + v for c in "bdfklmnprst" for v in "aeiou"]
+    words = ["".join(rnd.choice(syl) for _ in range(rnd.randint(1, 4))) for _ in range(120)]
+    words += [w[:-1] + "x" for w in words[:20]] + [w + "s" for w in words[:20]]      # near-misses and plurals
+    for floor in (0.8, 0.85, 0.86):
+        for a in words[:60]:
+            for b in words:
+                full = dupes._ratio(a, b)
+                got = dupes._ratio(a, b, floor)
+                assert (got >= floor) == (full >= floor)
+                if full >= floor:
+                    assert got == full
+
+
+def test_odd_names_never_crash_the_scan_or_categories(clean5):
+    from app import categories
+    odd = ["🍕", "!!!", "é", "x" * 300, "Café au lait", "cafe au lait", "  ", "a", "AI", "artificial intelligence"]
+    for i, n in enumerate(odd):
+        _dump(f"s5o{i}", [n], ["Zoë", "🙂"])
+    for s in ("light", "balanced", "thorough"):
+        for kind in ("concept", "person"):
+            assert "groups" in dupes.scan(kind, strength=s)
+    assert isinstance(categories.suggest("light"), list)

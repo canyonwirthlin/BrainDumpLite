@@ -17,8 +17,14 @@ BACKGROUND_PAIRS = 2000
 MIN_NAMES_ADAPT = 300  # below this many names the cutoff stays at the fixed floor
 
 
+try:                                   # C speed on Python 3.12+; the pure-Python sum is the fallback
+    from math import sumprod as _sumprod
+except ImportError:                    # pragma: no cover
+    _sumprod = None
+
+
 def dot(a: array, b: array) -> float:
-    return sum(x * y for x, y in zip(a, b))
+    return _sumprod(a, b) if _sumprod else sum(x * y for x, y in zip(a, b))
 
 
 def _planes(dim: int, bits: int, tables: int, rnd: random.Random):
