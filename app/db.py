@@ -177,6 +177,16 @@ CREATE TABLE IF NOT EXISTS session_items (     -- live preview items, dropped wh
   content    TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS name_vectors (         -- smart duplicates: one normalised embedding per concept/person name
+  kind       TEXT NOT NULL,
+  key        TEXT NOT NULL,                       -- lowercased name
+  model      TEXT NOT NULL,                       -- provider:embed_model the vector came from
+  ctx_hash   TEXT NOT NULL DEFAULT '',            -- '' for bare-name vectors; hash of the dump snippets for context vectors
+  dim        INTEGER NOT NULL,
+  vec        BLOB NOT NULL,                       -- float32 array, L2-normalised
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (kind, key, model)
+);
 """
 
 
