@@ -294,7 +294,11 @@ def suggest(strength: str, budget_s: float = 5.0) -> list[dict]:
     out += extra if extra is not None else _neighbour_groups(rest)
     if strength == "thorough" and ai.available():
         out = _ai_vet(out)
+    skip = dupes._dismissed()       # "not a group": drop members the user already said do not go with the group's lead name
+    for s in out:
+        lead = s["members"][0]
+        s["members"] = [lead] + [m for m in s["members"][1:] if f"concept:{dupes._pair_key(lead, m)}" not in skip]
     bar = BASE_CONFIDENCE + fb.threshold_offset("category")
-    out = [s for s in out if s["confidence"] >= bar]
+    out = [s for s in out if s["confidence"] >= bar and len(s["members"]) >= MIN_MEMBERS]
     out.sort(key=lambda s: (-s["confidence"], -len(s["members"]), s["name"].lower()))
     return out[:20]

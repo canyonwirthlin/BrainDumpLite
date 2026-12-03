@@ -151,3 +151,12 @@ def test_accepted_feedback_and_rejection_recorded():
     assert dupe_feedback.stats()["category"]["accept"] == 1
     categories.remove_member("Foods", "sushi")
     assert dupe_feedback.stats()["category"]["reject"] == 1
+
+
+def test_rejected_whole_suggestion_does_not_come_back():
+    names = _recipes(3)
+    s = categories.suggest("light")
+    assert s
+    dupe_feedback.record("concept", "reject", "category", s[0]["members"])
+    assert categories.suggest("light") == []
+    assert set(names) == set(s[0]["members"])
