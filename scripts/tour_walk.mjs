@@ -123,7 +123,7 @@ for (const theme of themes) {
     // Settings -> About -> Replay tutorial opens the real tour; Skip closes it; so does Get started on the last card.
     run(dir, "flow-replay-skip", "#settings/about", [{ click: "#about-tutorial" }, { wait: 700 }, { eval: "document.querySelector('#onboarding .tour h1') ? 'tour' : 'none'" }, { shot: join(dir, "flow-replay-start.png") },
       { click: "#ob-skip" }, { wait: 300 }, { eval: evalOpen }], [], { tour: "Replay tutorial must open the tour", closed: "Skip tutorial must close it" });
-    run(dir, "flow-replay-finish", "#settings/about", [{ click: "#about-tutorial" }, { wait: 700 }, { click: ".tour-rail a[data-id=settings]" }, { wait: 300 }, { eval: "document.querySelector('#ob-next').textContent" },
+    run(dir, "flow-replay-finish", "#settings/about", [{ click: "#about-tutorial" }, { wait: 700 }, { click: ".tour-rail a[data-id=settings]" }, { wait: 300 }, { click: "#ob-next" }, { wait: 300 }, { eval: "document.querySelector('#ob-next').textContent" },
       { click: "#ob-next" }, { wait: 300 }, { eval: evalOpen }], [], { "Get started": "the last card offers Get started", closed: "Get started must close the tour" });
     run(dir, "flow-keys", "#capture", [{ wait: 600 }, { key: "ArrowRight" }, { wait: 200 }, { eval: "document.querySelector('.tour-count').textContent" }, { key: "ArrowLeft" }, { wait: 200 }, { eval: "document.querySelector('.tour-count').textContent" }],
       ["--eval", startTour()], { [`Card 2 of ${STEPS.length}`]: "ArrowRight turns to the next card", [`Card 1 of ${STEPS.length}`]: "ArrowLeft turns back" });

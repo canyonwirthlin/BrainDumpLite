@@ -89,9 +89,14 @@ export const STEPS = [
     mirrors: { route: "search", files: ["static/js/views/search.js"], ids: ["q", "go"], labels: ["Search", "☆ Save search"] } },
   { id: "search-browse", screen: "search",
     title: "Browse: everything of one kind",
-    blurb: "On the left of Search, Browse lists People, Concepts and each kind of item with a count. Pick one to see every entry and how often it shows up. A warning badge means likely duplicates you can tidy.",
+    blurb: "On the left of Search, Browse lists People, Concepts and each kind of item with a count. Pick one to see every entry and how often it shows up. A warning badge means likely duplicates; Deep scan hunts for more.",
     tip: "Click People, then Concepts.",
-    mirrors: { route: "search", files: ["static/js/views/search.js"], ids: ["browse-types"], classes: ["glist", "grow-row", "count"], labels: ["Browse"] } },
+    mirrors: { route: "search", files: ["static/js/views/search.js"], ids: ["browse-types"], classes: ["glist", "grow-row", "count"], labels: ["Browse", "🔍 Deep scan"] } },
+  { id: "search-groups", screen: "search",
+    title: "Groups: keep related things together",
+    blurb: "On Concepts, BrainDump may suggest a group such as Foods. A group is only a label: pizza and sushi keep their own entries, and searching Foods finds them all. Rename it, press Create group, or say Not a group and it will not ask again.",
+    tip: "Press Create group to turn the suggestion into a group.",
+    mirrors: { route: "search", files: ["static/js/views/search.js", "static/js/views/smart_dupes.js"], classes: ["cats", "cat-sug"], labels: ["Could be grouped", "Create group", "Not a group"] } },
 
   // ── Ask ──────────────────────────────────────────────────────────────────────────────────────
   { id: "ask", screen: "ask",
@@ -141,6 +146,11 @@ export const STEPS = [
     blurb: "Eight sections down the left. Want this tutorial again? It lives in About, under Replay tutorial.",
     tip: "Click a section to see what is inside.",
     mirrors: { route: "settings", files: ["static/js/views/settings.js"], settings: ["appearance", "templates", "ai", "voice", "data", "integrations", "extend", "about"], labels: ["Replay tutorial"] } },
+  { id: "settings-duplicates", screen: "settings",
+    title: "Duplicate detection: how hard to look",
+    blurb: "Under Settings, Data, pick how hard BrainDump looks for duplicates. Light works on any computer. Balanced and Thorough use your AI model to match by meaning. Background looks while you are idle. Nothing merges until you say so.",
+    tip: "Click Balanced to see what changes.",
+    mirrors: { route: "settings/data", files: ["static/js/views/settings.js", "static/js/views/smart_dupes.js"], settings: ["data"], labels: ["Duplicate detection", "Look in the background", "Balanced", "Thorough"] } },
 ];
 
 /** The first card of a screen (what a rail click jumps to). */

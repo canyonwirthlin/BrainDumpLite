@@ -5,6 +5,7 @@ import { $, $$, esc, fmtDate, relTime, kindBadge, colorCss, modal, toast } from 
 import { api } from "../api.js";
 import { go } from "../router.js";
 import { state } from "../state.js";
+import { deepScan, cancelDeepScan, phaseText, paintCategories } from "./smart_dupes.js";
 import { loadSearchLists, savedList, recentList, isSaved, rememberSearch, clearRecent, toggleSaved } from "../searchlists.js";
 
 const GLYPH = { person: "🧑", concept: "💡" };
@@ -116,8 +117,9 @@ async function paintNames(main, t) {
   };
   main.innerHTML = `<h1 class="page">${esc(t.label)}</h1>
     <p class="sub">${rows.length} ${rows.length === 1 ? "entry" : "entries"}. The number is how many dumps each appears in — pick one to read them. See the same thing twice? Tick both and merge.</p>
-    <div class="row" style="margin:0 0 10px"><button class="btn small" id="scan-go" title="Checks spelling, nicknames, abbreviations and (with an AI model on) meaning. Nothing merges until you say so.">🔍 Scan for duplicates</button><span class="small muted" id="scan-status"></span></div>
+    <div class="row" style="margin:0 0 10px"><button class="btn small" id="scan-go" title="Reads every name closely: spelling, nicknames, abbreviations and (with an AI model on) meaning. Nothing merges until you say so.">🔍 Deep scan</button><span class="small muted" id="scan-status"></span></div>
     <div id="scan-results"></div>
+    ${t.id === "concept" ? `<div id="cat-box"></div>` : ""}
     ${dupes.length ? `<div class="card dupes"><div class="small muted" style="margin-bottom:6px">Looks like duplicates</div>${dupes.map((g, i) => `
       <div class="row" style="margin:4px 0"><span class="grow">${g.map((e) => `<b>${esc(e.name)}</b> <span class="small muted">${e.count}×</span>`).join(" &nbsp;+&nbsp; ")}</span>
         <button class="btn ghost small" data-dupe="${i}">Merge…</button></div>`).join("")}</div>` : ""}
@@ -130,19 +132,38 @@ async function paintNames(main, t) {
   $("#merge-clear", main).onclick = () => { picked.clear(); paint($("#name-filter", main)?.value || ""); bar(); };
   $("#merge-go", main).onclick = () => mergeDialog(t, [...picked].map((n) => rows.find((r) => r.name === n)).filter(Boolean), () => go("search/type/" + t.id));
   $("#scan-go", main).onclick = () => runScan(main, t);
+  if (t.id === "concept") paintCategories($("#cat-box", main));
+  showCached(main, t);
   $$("[data-dupe]", main).forEach((b) => b.onclick = () => mergeDialog(t, dupes[+b.dataset.dupe], () => go("search/type/" + t.id)));
 }
 
-// The deep scan: spelling, nicknames, initials, meaning, and an AI second opinion when a model is on.
-// Each result can be merged or dismissed ("not the same") - dismissed pairs never come back.
+// The deep scan: spelling, nicknames, initials, meaning, and an AI second opinion when a model is on. (Settings -> Data ->
+// Duplicate detection sets how hard the quieter checks try.) Each result can be merged or dismissed ("not the same"):
+// dismissed pairs never come back, and every answer teaches the scan which kinds of suggestion you trust.
 async function runScan(main, t) {
-  const btn = $("#scan-go", main), status = $("#scan-status", main), box = $("#scan-results", main);
-  btn.disabled = true; btn.textContent = "Scanning…"; status.textContent = "This can take a little while if an AI model is checking meaning.";
-  box.innerHTML = "";
+  const btn = $("#scan-go", main), status = $("#scan-status", main);
+  btn.disabled = true; btn.textContent = "Scanning…";
+  $("#scan-results", main).innerHTML = "";
+  status.innerHTML = `<span id="scan-msg">Starting…</span> <button class="btn ghost small" id="scan-cancel">Cancel</button>`;
+  $("#scan-cancel", status).onclick = () => { cancelDeepScan().catch(() => {}); };
   let r;
-  try { r = await api.post("/merge/scan", { kind: t.id }); }
-  catch (e) { status.textContent = "Scan failed: " + e.message; btn.disabled = false; btn.textContent = "🔍 Scan for duplicates"; return; }
-  btn.disabled = false; btn.textContent = "🔍 Scan again"; status.textContent = "";
+  try { r = await deepScan(t.id, (st) => { const m = $("#scan-msg", status); if (m) m.textContent = phaseText(st); }); }
+  catch (e) { status.textContent = e.cancelled ? "Cancelled." : "Scan failed: " + e.message; btn.disabled = false; btn.textContent = "🔍 Deep scan"; return; }
+  btn.disabled = false; btn.textContent = "🔍 Deep scan again"; status.textContent = "";
+  renderScan(main, t, r);
+}
+
+// What background detection (Settings -> Data -> Duplicate detection) already found, shown without waiting.
+async function showCached(main, t) {
+  let c;
+  try { c = await api.get("/dupes/cached?kind=" + t.id); } catch { return; }
+  if (!c || !c.groups || !c.groups.length) return;
+  renderScan(main, t, { groups: c.groups, checked: c.checked || 0, ai_reviewed: c.strength === "thorough", notes: [`Found in the background ${relTime(c.at)}.`] });
+}
+
+function renderScan(main, t, r) {
+  const box = $("#scan-results", main);
+  if (!box) return;
   const level = (c) => (c >= 0.8 ? ["High", "ok"] : c >= 0.7 ? ["Likely", "due"] : ["Maybe", ""]);
   const notes = (r.notes || []).map((n) => `<div class="small muted" style="margin-top:6px">${esc(n)}</div>`).join("");
   const undo = `<div class="small" style="margin-top:8px"><a href="#" id="reset-dismissed">Show the ones I marked "not the same" again</a></div>`;
@@ -158,11 +179,14 @@ async function runScan(main, t) {
   bindUndo();
   $$("[data-merge]", box).forEach((b) => b.onclick = () => {
     const g = r.groups[+b.dataset.merge];
-    mergeDialog(t, g.members, () => go("search/type/" + t.id));
+    mergeDialog(t, g.members, () => {
+      api.post("/dupes/feedback", { kind: t.id, action: "accept", signal: g.signal || "other", names: g.members.map((m) => m.name) }).catch(() => {});
+      go("search/type/" + t.id);
+    });
   });
   $$("[data-no]", box).forEach((b) => b.onclick = async () => {
     const g = r.groups[+b.dataset.no];
-    try { await api.post("/merge/dismiss", { kind: t.id, names: g.members.map((m) => m.name) }); } catch (e) { toast(e.message, true); return; }
+    try { await api.post("/merge/dismiss", { kind: t.id, names: g.members.map((m) => m.name), signal: g.signal || "other" }); } catch (e) { toast(e.message, true); return; }
     b.closest(".scan-hit").remove();
   });
 }

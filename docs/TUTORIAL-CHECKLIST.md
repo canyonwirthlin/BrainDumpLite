@@ -81,7 +81,8 @@ For every card open `seq-NN-<card>.png` and the matching `real-*.png` side by si
 | `graph-link` | Link mode: drag a wire, select it, Delete, Esc, Ctrl+Z | Edit tab, Link (`graph/blueprint.js`); the hint chip; undo/redo (`graph/edit-tools.js`) |
 | `graph-merge` | Merge mode: drag onto the same kind, no confirmation, Undo / Ctrl+Z | Edit tab, Merge (`graph/drag-merge.js`, `merge-rules.js`); the floating label and the Undo toast |
 | `search` | words search, typo forgiveness, Save search | `#search` (`views/search.js`): top box, results, "Save search" |
-| `search-browse` | Browse list with counts and the duplicates badge | `#search` left column (`views/search.js`: `#browse-types`) |
+| `search-browse` | Browse list with counts and the duplicates badge and Deep scan | `#search` left column (`views/search.js`: `#browse-types`) |
+| `search-groups` | a suggested group (like Foods) turning into a group; members keep their own entries | `#search/type/concept` (`views/smart_dupes.js`: `.cats`, `.cat-sug`) |
 | `ask` | questions answered from your dumps, cited sources | `#ask` (`views/ask.js`) |
 | `history` | the dump list, filters, the opened dump, editable items and tags | `#history` (`views/history.js`, `views/review.js`, `dumpedit.js`) |
 | `history-manage` | Pin, Make private, Split, Merge with, Delete to Trash (30 days) | the buttons under an open dump (`dumpedit.js`), the Trash chip (`views/history.js`) |
@@ -90,6 +91,7 @@ For every card open `seq-NN-<card>.png` and the matching `real-*.png` side by si
 | `reflect` | week at a glance, Week in words, Plan my day, Today | `#reflect` (`views/reflect.js`) |
 | `stats` | streak, longest/average streak, days dumped, words, model activity, model comparison | `#stats` (`views/stats.js`) |
 | `settings` | the eight Settings sections and where Replay tutorial lives | `#settings` (`views/settings.js`: `SECTIONS`, About) |
+| `settings-duplicates` | Light / Balanced / Thorough, Background switch, name-index progress | `#settings/data`, Duplicate detection card (`views/smart_dupes.js`: `mountDupeSettings`) |
 
 ## When the app changes
 

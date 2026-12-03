@@ -153,9 +153,26 @@ export const SCENES = {
         const T = TYPES.find((x) => x[0] === cur);
         $("#t-bd", view).innerHTML = `<h1 class="page">${T[1]}</h1>` + (T[3]
           ? `<p class="sub">${cur === "person" ? "Everyone you've mentioned." : "Topics that keep coming up. A warning badge means two names look like the same thing."}</p><div class="card">${T[3].map(([n, c]) => `<div class="row" style="margin:0;padding:6px 0"><span class="grow">${cur === "person" ? "🧑" : "💡"} ${esc(n)}</span><span class="small muted">${c}×</span></div>`).join("")}</div>
-            ${T[4] ? `<p class="small muted" style="margin-top:8px">⚠ “internships” and “internship” look alike. Scan for duplicates to merge them.</p>` : ""}`
+            ${T[4] ? `<p class="small muted" style="margin-top:8px">⚠ “internships” and “internship” look alike. Deep scan to merge them.</p>` : ""}`
           : `<p class="sub">Every ${T[1].replace(/^\S+ /, "").toLowerCase()} from your dumps, in one list.</p>`);
         $$("[data-t]", view).forEach((a) => a.onclick = (e) => { e.preventDefault(); cur = a.dataset.t; paint(); });
+      };
+      paint();
+    },
+  },
+
+  "search-groups": {
+    mount(view) {
+      const NAMES = ["pizza", "sushi", "ramen"];
+      let made = false;
+      const paint = () => {
+        view.innerHTML = `<h1 class="page">Concepts</h1><p class="sub">Topics that keep coming up.</p>
+          <div class="card cats">${made
+            ? `<div class="small muted" style="margin-bottom:6px">Groups · each item keeps its own entry</div><b>Foods</b> <span class="small muted">· 6 dumps</span><div style="margin-top:4px">${NAMES.map((n) => `<span class="chip">${n} ×</span>`).join(" ")}</div>`
+            : `<div class="small muted" style="margin:0 0 6px">Could be grouped</div><div class="row" style="margin:0"><input type="text" class="grow" value="Foods" aria-label="Group name" disabled><button class="btn small" id="t-make" type="button">Create group</button><button class="btn ghost small" type="button" disabled>Not a group</button></div><div class="small muted" style="margin-top:4px">${NAMES.join(" · ")} — similar meaning</div>`}</div>
+          <div class="card">${[["pizza", 3], ["sushi", 2], ["ramen", 1], ["hiking", 2]].map(([n, c]) => `<div class="row" style="margin:0;padding:6px 0"><span class="grow">💡 ${esc(n)}</span><span class="small muted">${c}×</span></div>`).join("")}</div>`;
+        const b = $("#t-make", view);
+        if (b) b.onclick = () => { made = true; paint(); };
       };
       paint();
     },
@@ -354,7 +371,7 @@ export const SCENES = {
         ["Templates", "The same template manager from the Capture screen: pin, edit, delete, add and reorder."],
         ["AI", "Pick the AI that does the sorting: Gemini (free tier), the built-in local model, your own server, Claude or OpenAI. Add your own item types too."],
         ["Voice", "Choose the speech model behind the mic button. It runs on this PC."],
-        ["Data", "Your vault, backups, markdown export and import, Obsidian and Git mirrors, app lock, and the from-anywhere capture key."],
+        ["Data", "Your vault, backups, markdown export and import, Obsidian and Git mirrors, app lock, the from-anywhere capture key, and how hard BrainDump looks for duplicates."],
         ["Integrations", "Connect Google Calendar and Todoist so a task can be sent there."],
         ["Plugins & MCP", "Extend the app with plugins and MCP tool servers."],
         ["About", "Version, What's new, and Replay tutorial to see this tour again."]];
@@ -364,6 +381,21 @@ export const SCENES = {
         const s = S.find(([k]) => k === a.dataset.k);
         $("#t-sh", view).textContent = s[0]; $("#t-sp2", view).textContent = s[1];
         $("#t-extra", view).innerHTML = s[0] === "About" ? `<div class="row"><button class="btn ghost" type="button" disabled>What's new</button><button class="btn ghost" type="button" disabled>Replay tutorial</button></div><p class="small muted">You are in the tutorial right now. Come back here any time to start it over.</p>` : ""; });
+    },
+  },
+
+  "settings-duplicates": {
+    mount(view) {
+      const L = [["light", "Light", "Fast and works on any computer, no AI model needed."], ["balanced", "Balanced", "Also matches by meaning with your AI model."], ["thorough", "Thorough", "The deepest check. Slower, and uses your AI model more."]];
+      let cur = "light";
+      const paint = () => {
+        view.innerHTML = `<h1 class="page">Data</h1><div class="card"><h2>Duplicate detection</h2>
+          ${L.map(([id, label, d]) => `<label style="display:block;margin:6px 0"><input type="radio" name="t-ds" value="${id}" ${id === cur ? "checked" : ""}> <b>${label}</b> <span class="small muted">${d}</span></label>`).join("")}
+          <div class="row" style="margin:12px 0 0"><span class="grow"><b>Look in the background</b><div class="small muted">Quietly check while you are not capturing.</div></span><label class="sw"><input type="checkbox" disabled><i></i></label></div>
+          ${cur !== "light" ? `<div class="small muted" style="margin-top:10px">Name index: 0 of 120 names ready · building…</div><div class="progress"><i style="width:8%"></i></div>` : ""}</div>`;
+        $$("[name=t-ds]", view).forEach((r) => r.onchange = () => { cur = r.value; paint(); });
+      };
+      paint();
     },
   },
 };

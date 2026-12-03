@@ -10,6 +10,7 @@ import { resolveHex, isHex6 } from "../color.js";
 import { lockNow } from "../shell.js";
 import { runTool, MODE_LABEL } from "../tools.js";
 import { replayTutorial } from "../onboarding.js";
+import { mountDupeSettings } from "./smart_dupes.js";
 import { paintPipeline } from "./pipeline.js";
 import { mountFollowupSetting } from "../followup.js";
 import { modelOptions, geminiSetup, autoPickNote } from "../geminipicker.js";
@@ -314,6 +315,10 @@ async function paintData(body) {
       <div id="index-panel"><span class="spin"></span></div>
     </div>
     <div class="card">
+      <h2>Duplicate detection</h2>
+      <div id="dupes-panel"><span class="spin"></span></div>
+    </div>
+    <div class="card">
       <h2>Re-process dumps</h2>
       <div id="reprocess-panel"><span class="spin"></span></div>
     </div>
@@ -434,6 +439,7 @@ async function paintData(body) {
   paintAutoBackup($("#autobackup", body));
   paintPhone($("#phone-panel", body));
   paintIndex($("#index-panel", body));
+  mountDupeSettings($("#dupes-panel", body));
   paintPipeline($("#reprocess-panel", body));
   if ($("#quick-capture-on", body)) $("#quick-capture-on", body).onchange = async (e) => {
     const err = await setQuickCapture(e.target.checked);
