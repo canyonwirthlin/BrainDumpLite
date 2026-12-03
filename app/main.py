@@ -8,7 +8,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import backup, db, engine, item_types, lock, obsidian, plugins, reprocess, stats
+from . import backup, db, dupe_background, engine, item_types, lock, obsidian, plugins, reprocess, stats
+from .routes_smart_dupes import router as smart_dupes_router
 from .routes_obsidian import router as obsidian_router
 from .routes import oauth_router, router
 from .routes_data import router as data_router
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
     engine.autostart()  # warm the built-in AI servers (no-op unless configured)
     lock.boot()
     backup.start()      # hourly check; makes a daily copy of the vault (Settings -> Data)
+    dupe_background.start_scheduler()   # idle-time duplicate detection (off unless Settings -> Background detection is on)
     plugins.load_all()  # a set passphrase means the app starts locked
     app = FastAPI(title="BrainDump Lite", docs_url=None, redoc_url=None)
 
@@ -96,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_templates.router, prefix="/api")
     app.include_router(routes_model_stats.router, prefix="/api")
     app.include_router(graph_undo_router, prefix="/api")
+    app.include_router(smart_dupes_router, prefix="/api")
     routes_dumps.purge_expired()  # trash older than 30 days goes for good
     app.include_router(oauth_router)
     app.mount("/", _Static(directory=static_dir(), html=True), name="static")
