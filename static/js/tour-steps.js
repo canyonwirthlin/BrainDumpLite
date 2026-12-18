@@ -138,9 +138,9 @@ export const STEPS = [
     mirrors: { route: "stats", files: ["static/js/views/stats.js", "static/js/views/stats-models.js"], classes: ["streak-hero", "tile", "tiles"], labels: ["longest streak", "days dumped", "Words dumped", "Model activity", "Model comparison"] } },
   { id: "settings", screen: "settings",
     title: "Settings: make it yours",
-    blurb: "Eight sections down the left. Want this tutorial again? It lives in About, under Replay tutorial.",
-    tip: "Click a section to see what is inside.",
-    mirrors: { route: "settings", files: ["static/js/views/settings.js"], settings: ["appearance", "templates", "ai", "voice", "data", "integrations", "extend", "about"], labels: ["Replay tutorial"] } },
+    blurb: "Eight sections down the left. Want this tutorial again? It lives in About, under Replay tutorial. Extra model folders (under AI) lets the built-in AI use .gguf files from a folder like LM Studio's.",
+    tip: "Under AI, Extra model folders adds models you already have.",
+    mirrors: { route: "settings", files: ["static/js/views/settings.js", "static/js/modeldirs-ui.js"], settings: ["appearance", "templates", "ai", "voice", "data", "integrations", "extend", "about"], labels: ["Replay tutorial", "Extra model folders"] } },
 ];
 
 /** The first card of a screen (what a rail click jumps to). */

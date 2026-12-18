@@ -131,10 +131,15 @@ def server_exe() -> Path | None:
 
 
 def model_path(meta: dict) -> Path:
+    if meta.get("external"):  # lives in a user-added folder: loaded in place by absolute path
+        return Path(meta["path"])
     return models_dir() / meta["file"]
 
 
 def _model_by_id(mid: str) -> dict | None:
+    if isinstance(mid, str) and mid.startswith("ext:"):
+        from . import modeldirs
+        return modeldirs.find_model(mid)
     return next((m for m in CHAT_MODELS() if m["id"] == mid), None)
 
 
@@ -426,6 +431,8 @@ def _exe_or_repair() -> Path:
 def _ensure_model_file(meta: dict, phase: str, label: str) -> None:
     if _file_ok(meta):
         return
+    if meta.get("external"):  # never download for a user's own folder
+        raise RuntimeError("That model file is no longer in its folder: " + str(meta.get("path")))
     url = f"https://huggingface.co/{meta['repo']}/resolve/main/{meta['file']}"
     _download(url, model_path(meta), meta["sha256"], meta["size"], phase, label)
 
@@ -679,6 +686,8 @@ def start_setup(model_id: str) -> tuple[bool, str]:
     meta = _model_by_id(model_id)
     if meta is None:
         return False, "Unknown model"
+    if meta.get("embedding_only"):
+        return False, "That looks like an embedding model, not a chat model - it can't answer prompts"
     with _progress_lock:
         if _progress["phase"] in ("queued", "engine", "model", "embed", "starting"):
             return False, "Setup is already running"
@@ -738,6 +747,8 @@ def delete_model(model_id: str) -> tuple[bool, str]:
     meta = _model_by_id(model_id)
     if meta is None:
         return False, "Unknown model"
+    if meta.get("external"):
+        return False, "That model lives in your own folder - remove the folder in Settings instead; its files are never deleted"
     if _setup_busy():
         return False, _BUSY_MSG
     was_active = model_id == active_model()
@@ -753,6 +764,14 @@ def delete_model(model_id: str) -> tuple[bool, str]:
     if was_active:
         db.set_setting("builtin_model", "")
     return True, "deleted"
+
+
+def _external_models() -> list[dict]:
+    try:
+        from . import modeldirs
+        return [{**m, "active": m["id"] == active_model()} for m in modeldirs.list_models()]
+    except Exception:
+        return []
 
 
 def other_files() -> list[dict]:
@@ -814,6 +833,7 @@ def status() -> dict:
             "caveats": m.get("caveats") or [],
         } for m in CHAT_MODELS()],
         "other_files": other_files(),
+        "external_models": _external_models(),
         "embed_downloaded": _file_ok(EMBED_MODEL),
         "setup": setup_progress(),
         "server": {"running": running, "model": loaded},

@@ -6,8 +6,8 @@
 
 ## Hot spots (most imported, so edit with care)
 
-- Backend: `db` (57), `ai` (17), `graph` (11), `item_types` (7), `engine` (6), `pipeline` (6)
-- Frontend: `ui` (58), `api` (38), `state` (18), `graph/hooks` (11), `graph/prefs` (10), `router` (10)
+- Backend: `db` (58), `ai` (17), `graph` (11), `item_types` (7), `engine` (6), `pipeline` (6)
+- Frontend: `ui` (59), `api` (39), `state` (18), `graph/hooks` (11), `graph/prefs` (10), `router` (10)
 
 ## Database (SQLite, `app/db.py`: `SCHEMA` + additive `_migrate()`)
 
@@ -31,7 +31,7 @@
 - `suggestions`: id, kind, title, payload, source, item_id, dump_id, status, result, created_at, resolved_at
 - `task_folders`: id, name, sort, created_at
 
-## Backend: `app/` (74 modules)
+## Backend: `app/` (76 modules)
 
 ### `app/__init__.py` (1 loc)
 
@@ -67,7 +67,7 @@ Full-fidelity JSON export/import (the lossless round trip; Markdown export lives
 
 ### `app/db.py` (368 loc)
 SQLite storage — one file, no server, no Docker.
-- used by (57): ai, ask, backup, catalog, dataio, digest +51 · tests: ai_pipeline, ask, backup, capture_ui, catalog_stats, codemap +39
+- used by (58): ai, ask, backup, catalog, dataio, digest +52 · tests: ai_pipeline, ask, backup, capture_ui, catalog_stats, codemap +40
 - defs: default_data_dir, data_dir, vault_dir, db_path, set_vault_pointer, lock, close, conn, init_db, backfill_items_fts, manual_dump, query, query_one, execute +4
 
 ### `app/digest.py` (140 loc)
@@ -85,9 +85,9 @@ Rebuild missing search embeddings (Settings -> Data -> "Rebuild search index").
 - deps: ai, db · used by (2): routes_extra, routes_pipeline · tests: ai_pipeline, extras
 - defs: status, start
 
-### `app/engine.py` (846 loc)
+### `app/engine.py` (866 loc)
 Built-in AI: a managed llama.cpp server + curated models. Zero setup.
-- deps: catalog, db · used by (6): ai, main, routes, routes_extra, routes_models, run · tests: catalog_stats, engine_files, extras, macos, models_download
+- deps: catalog, db, modeldirs · used by (6): ai, main, routes, routes_extra, routes_models, run · tests: catalog_stats, engine_files, extras, macos, modeldirs, models_download
 - defs: CHAT_MODELS, engine_dir, models_dir, server_exe, model_path, active_model, engine_zip_path, is_configured, chat_base_url, embed_base_url, detect_gpu, recommended_id, SetupCancelled, cancel_setup +13
 
 ### `app/export_md.py` (128 loc)
@@ -155,15 +155,20 @@ Optional local app lock (Phase 4): a passphrase gates the API while locked.
 - deps: db · used by (4): main, phone, private, routes · tests: lock, private
 - defs: is_set, verify, set_passphrase, clear, locked, lock, unlock, boot, allowed
 
-### `app/main.py` (103 loc)
+### `app/main.py` (105 loc)
 App factory: API under /api, static SPA at /. No CORS needed (same origin).
-- deps: backup, db, engine, item_types, lock, obsidian, plugins, reprocess, routes, routes_ask, routes_data, routes_digest, routes_dumps, routes_extra, routes_focus, routes_followup, routes_graph_cards, routes_graph_export, routes_graph_insights, routes_graph_links, routes_graph_undo, routes_model_stats, routes_models, routes_obsidian, routes_phone, routes_pipeline, routes_private, routes_search, routes_tasks, routes_templates, stats · used by (2): phone, run · tests: ai_pipeline, api, ask, backup, catalog_stats, dataio +40
+- deps: backup, db, engine, item_types, lock, obsidian, plugins, reprocess, routes, routes_ask, routes_data, routes_digest, routes_dumps, routes_extra, routes_focus, routes_followup, routes_graph_cards, routes_graph_export, routes_graph_insights, routes_graph_links, routes_graph_undo, routes_model_stats, routes_modeldirs, routes_models, routes_obsidian, routes_phone, routes_pipeline, routes_private, routes_search, routes_tasks, routes_templates, stats · used by (2): phone, run · tests: ai_pipeline, api, ask, backup, catalog_stats, dataio +41
 - defs: static_dir, create_app
 
 ### `app/mcp_client.py` (338 loc)
 MCP client (Phase 9): talks JSON-RPC 2.0 over stdio to local MCP servers.
 - deps: db · used by (4): routes, run, sessions, suggestions · tests: mcp
 - defs: config_path, load_config, save_config, parse_block, add_servers, remove_server, set_enabled, tool_mode, set_tool_mode, Server, start, stop, stop_all, status +3
+
+### `app/modeldirs.py` (165 loc)
+Extra model folders: user-added directories (an LM Studio models folder, a llama.cpp folder...)
+- deps: db · used by (2): engine, routes_modeldirs · tests: modeldirs
+- defs: get_dirs, normalize, model_id, scan_dir, scan_all, list_models, find_model, add_dir, remove_dir
 
 ### `app/name_context.py` (266 loc)
 Does a name in running text refer to a PERSON?
@@ -495,6 +500,17 @@ Model comparison for the Stats page: per provider/model (and per pipeline stage)
 - endpoints:
   - `GET /api/stats/models` → get_model_stats ← views/stats-models
 
+### `app/routes_modeldirs.py` (55 loc)
+Extra model folders (LM Studio / llama.cpp style). Mounted under /api from main.py.
+- deps: modeldirs · used by (1): main
+- defs: PathBody
+- endpoints:
+  - `GET /api/modeldirs` → list_dirs ← modeldirs-ui
+  - `POST /api/modeldirs` → add_dir ← modeldirs-ui
+  - `POST /api/modeldirs/remove` → remove_dir ← modeldirs-ui
+  - `POST /api/modeldirs/validate` → validate
+  - `GET /api/modeldirs/models` → models
+
 ### `app/routes_models.py` (114 loc)
 Model-management endpoints: pause/resume a download, and the "Copy diagnostics" report.
 - deps: db, engine, version · used by (1): main · tests: models_download
@@ -637,11 +653,11 @@ The vault = the SQLite file. Backup, restore, and relocation (Phase 3).
 - used by (1): pipeline · tests: markdown
 - defs: extract, merge
 
-## Frontend: `static/js/` (102 modules, no build step; `views/*` are the tabs)
+## Frontend: `static/js/` (103 modules, no build step; `views/*` are the tabs)
 
 ### `static/js/api.js` (25 loc)
 Fetch helper for the /api backend.
-- used by (38): dumpedit, followup, geminipicker, graph/blueprint-store, graph/data, graph/export +32
+- used by (39): dumpedit, followup, geminipicker, graph/blueprint-store, graph/data, graph/export +33
 - exports: api
 
 ### `static/js/color.js` (41 loc)
@@ -942,9 +958,15 @@ The pure heart of the Brain map undo stack: no DOM, no imports, so node can run 
 Boot: status → native bridge → routes → views.
 - imports: native, onboarding, palette, router, shell, state, theme, views/ask, views/capture, views/graph, views/history, views/reflect, views/search, views/session, views/settings, views/stats, views/tasks
 
+### `static/js/modeldirs-ui.js` (70 loc)
+Settings -> AI -> built-in engine: "Extra model folders" (LM Studio / llama.cpp style GGUF folders).
+- imports: api, native, ui · used by (1): views/settings
+- exports: loadModelDirs, modelDirsHtml, wireModelDirs
+- calls: GET /modeldirs, POST /modeldirs, POST /modeldirs/remove
+
 ### `static/js/native.js` (228 loc)
 Tauri bridge: external links, updater UI, What's New. Degrades to no-ops in a browser.
-- imports: api, shell, state, ui · used by (7): dumpedit, graph/export-save, main, onboarding, palette, shell +1
+- imports: api, shell, state, ui · used by (8): dumpedit, graph/export-save, main, modeldirs-ui, onboarding, palette +2
 - exports: checkForUpdates, closeWindow, currentWindow, getQuickCapture, getQuitOnClose, initNative, isAutostartEnabled, maybeShowWhatsNew, minimizeWindow, native, openExternal, saveAs, setAutostart, setQuickCapture +7
 - calls: GET /changelog, GET /streaks
 
@@ -1044,7 +1066,7 @@ Tutorial cards for dump templates: the Capture picker (pinned buttons + searchab
 
 ### `static/js/ui.js` (174 loc)
 Shared helpers + constants. Pure functions only; no app state here.
-- imports: state · used by (58): color, dumpedit, followup, geminipicker, graph/blueprint, graph/drag-merge +52
+- imports: state · used by (59): color, dumpedit, followup, geminipicker, graph/blueprint, graph/drag-merge +53
 - exports: ICONS, MODES, PROVIDER_NAMES, STAGES, TONE_ICONS, WIN_ICONS, colorCss, esc, fmtDate, fmtDay, fmtTime, isMac, kindBadge, md +9
 
 ### `static/js/views/ask.js` (67 loc)
@@ -1124,9 +1146,9 @@ Conversational capture: a streaming chat with the therapy/brainstorm persona,
 - exports: render
 - calls: DELETE /sessions, GET /sessions, GET /sessions/{}/items, POST /sessions/{}/end, POST /sessions/{}/message, POST /sessions/{}/tool
 
-### `static/js/views/settings.js` (1162 loc)
+### `static/js/views/settings.js` (1166 loc)
 Settings: sectioned (Appearance, AI, Voice, Data, About) with a per-section
-- imports: api, color, followup, geminipicker, native, onboarding, shell, state, templates-ui, theme, themeeditor, tools, ui, views/pipeline · used by (2): main, onboarding
+- imports: api, color, followup, geminipicker, modeldirs-ui, native, onboarding, shell, state, templates-ui, theme, themeeditor, tools, ui, views/pipeline · used by (2): main, onboarding
 - exports: PROVIDER_META, paintEnginePanel, render
 - calls: DELETE /engine/models, DELETE /item-types, DELETE /mcp/servers, DELETE /plugins, GET /autobackup, GET /catalog, GET /diagnostics, GET /embeddings/status +57
 
