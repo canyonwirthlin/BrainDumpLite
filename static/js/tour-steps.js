@@ -138,9 +138,9 @@ export const STEPS = [
     mirrors: { route: "stats", files: ["static/js/views/stats.js", "static/js/views/stats-models.js"], classes: ["streak-hero", "tile", "tiles"], labels: ["longest streak", "days dumped", "Words dumped", "Model activity", "Model comparison"] } },
   { id: "settings", screen: "settings",
     title: "Settings: make it yours",
-    blurb: "Eight sections down the left. Want this tutorial again? It lives in About, under Replay tutorial.",
+    blurb: "Eight sections down the left. In Data, Import pre-processed dumps takes JSON that another AI (or you) already sorted, and Copy AI system prompt gives you the wording to hand that AI. Want this tutorial again? It lives in About, under Replay tutorial.",
     tip: "Click a section to see what is inside.",
-    mirrors: { route: "settings", files: ["static/js/views/settings.js"], settings: ["appearance", "templates", "ai", "voice", "data", "integrations", "extend", "about"], labels: ["Replay tutorial"] } },
+    mirrors: { route: "settings", files: ["static/js/views/settings.js", "static/js/views/dumpimport.js"], settings: ["appearance", "templates", "ai", "voice", "data", "integrations", "extend", "about"], labels: ["Replay tutorial", "Import pre-processed dumps", "Copy AI system prompt"] } },
 ];
 
 /** The first card of a screen (what a rail click jumps to). */

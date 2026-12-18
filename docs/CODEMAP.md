@@ -6,8 +6,8 @@
 
 ## Hot spots (most imported, so edit with care)
 
-- Backend: `db` (57), `ai` (17), `graph` (11), `item_types` (7), `engine` (6), `pipeline` (6)
-- Frontend: `ui` (58), `api` (38), `state` (18), `graph/hooks` (11), `graph/prefs` (10), `router` (10)
+- Backend: `db` (58), `ai` (17), `graph` (11), `item_types` (8), `engine` (6), `pipeline` (6)
+- Frontend: `ui` (59), `api` (39), `state` (18), `graph/hooks` (11), `graph/prefs` (10), `router` (10)
 
 ## Database (SQLite, `app/db.py`: `SCHEMA` + additive `_migrate()`)
 
@@ -31,13 +31,13 @@
 - `suggestions`: id, kind, title, payload, source, item_id, dump_id, status, result, created_at, resolved_at
 - `task_folders`: id, name, sort, created_at
 
-## Backend: `app/` (74 modules)
+## Backend: `app/` (76 modules)
 
 ### `app/__init__.py` (1 loc)
 
 ### `app/ai.py` (428 loc)
 Provider-switchable AI client. One SDK (openai), five configs:
-- deps: db, engine, gemini · used by (17): ask, digest, dupes, embeddings, followup, graph_insights +11 · tests: ai_pipeline, ask, catalog_stats, digest, dupes, extras +8
+- deps: db, engine, gemini · used by (17): ask, digest, dupes, embeddings, followup, graph_insights +11 · tests: ai_pipeline, ask, catalog_stats, digest, dump_import, dupes +9
 - defs: reset_usage, last_usage, AIError, config, available, chat, chat_stream, chat_json, extract_json, embed, cosine, list_models, test_connection
 
 ### `app/ask.py` (112 loc)
@@ -67,13 +67,18 @@ Full-fidelity JSON export/import (the lossless round trip; Markdown export lives
 
 ### `app/db.py` (368 loc)
 SQLite storage — one file, no server, no Docker.
-- used by (57): ai, ask, backup, catalog, dataio, digest +51 · tests: ai_pipeline, ask, backup, capture_ui, catalog_stats, codemap +39
+- used by (58): ai, ask, backup, catalog, dataio, digest +52 · tests: ai_pipeline, ask, backup, capture_ui, catalog_stats, codemap +40
 - defs: default_data_dir, data_dir, vault_dir, db_path, set_vault_pointer, lock, close, conn, init_db, backfill_items_fts, manual_dump, query, query_one, execute +4
 
 ### `app/digest.py` (140 loc)
 Weekly digest, finished: gathers one Monday-Sunday week into facts, writes an optional AI narrative (cached in the
 - deps: ai, db, routes_extra · used by (1): routes_digest · tests: digest, private
 - defs: week_start, period_key, gather, cached, generate, to_markdown
+
+### `app/dump_import.py` (388 loc)
+Import dumps that were processed OUTSIDE the app (by any AI, or by hand).
+- deps: db, item_types · used by (1): routes_dump_import · tests: dump_import
+- defs: ImportError_, parse_payload, normalize, preview, commit, system_prompt, prompt_bundle
 
 ### `app/dupes.py` (341 loc)
 Smarter duplicate scan for concepts and people (Search -> Browse -> "Scan for duplicates").
@@ -142,7 +147,7 @@ Per-model-call instrumentation (Phase 3). One `runs` row per pipeline stage
 
 ### `app/item_types.py` (140 loc)
 Extractable item types as data (Phase 3).
-- deps: db · used by (7): graph, graph_cards, main, pipeline, profiles, routes +1 · tests: graph, item_types, pipeline, v020
+- deps: db · used by (8): dump_import, graph, graph_cards, main, pipeline, profiles +2 · tests: graph, item_types, pipeline, v020
 - defs: seed, all, enabled, get, enum, prompt_rules, create, update, delete
 
 ### `app/launch.py` (111 loc)
@@ -155,9 +160,9 @@ Optional local app lock (Phase 4): a passphrase gates the API while locked.
 - deps: db · used by (4): main, phone, private, routes · tests: lock, private
 - defs: is_set, verify, set_passphrase, clear, locked, lock, unlock, boot, allowed
 
-### `app/main.py` (103 loc)
+### `app/main.py` (105 loc)
 App factory: API under /api, static SPA at /. No CORS needed (same origin).
-- deps: backup, db, engine, item_types, lock, obsidian, plugins, reprocess, routes, routes_ask, routes_data, routes_digest, routes_dumps, routes_extra, routes_focus, routes_followup, routes_graph_cards, routes_graph_export, routes_graph_insights, routes_graph_links, routes_graph_undo, routes_model_stats, routes_models, routes_obsidian, routes_phone, routes_pipeline, routes_private, routes_search, routes_tasks, routes_templates, stats · used by (2): phone, run · tests: ai_pipeline, api, ask, backup, catalog_stats, dataio +40
+- deps: backup, db, engine, item_types, lock, obsidian, plugins, reprocess, routes, routes_ask, routes_data, routes_digest, routes_dump_import, routes_dumps, routes_extra, routes_focus, routes_followup, routes_graph_cards, routes_graph_export, routes_graph_insights, routes_graph_links, routes_graph_undo, routes_model_stats, routes_models, routes_obsidian, routes_phone, routes_pipeline, routes_private, routes_search, routes_tasks, routes_templates, stats · used by (2): phone, run · tests: ai_pipeline, api, ask, backup, catalog_stats, dataio +41
 - defs: static_dir, create_app
 
 ### `app/mcp_client.py` (338 loc)
@@ -190,7 +195,7 @@ Phone capture over Wi-Fi (opt-in).
 
 ### `app/pipeline.py` (449 loc)
 AI pipeline: cleanup → classify → embed → link.
-- deps: ai, db, graph, instrument, item_types, name_context, plugins, wikilinks · used by (6): followup, import_md, reprocess, routes, routes_digest, sessions · tests: graph, name_context, pipeline, v020
+- deps: ai, db, graph, instrument, item_types, name_context, plugins, wikilinks · used by (6): followup, import_md, reprocess, routes, routes_digest, sessions · tests: dump_import, graph, name_context, pipeline, v020
 - defs: run_pipeline
 
 ### `app/planner.py` (107 loc)
@@ -380,6 +385,15 @@ Weekly digest endpoints beyond the stats-only GET /digest/weekly: AI narrative (
   - `POST /api/digest/weekly/narrative` → make_narrative ← views/reflect
   - `GET /api/digest/weekly/markdown` → weekly_markdown ← views/reflect
   - `POST /api/digest/weekly/save` → save_as_dump ← views/reflect
+
+### `app/routes_dump_import.py` (35 loc)
+Import dumps processed outside the app (see app/dump_import.py). Mounted under /api from main.py.
+- deps: dump_import · used by (1): main
+- defs: Payload
+- endpoints:
+  - `POST /api/import/dumps/preview` → preview ← views/dumpimport
+  - `POST /api/import/dumps` → commit ← views/dumpimport
+  - `GET /api/import/dumps/prompt` → prompt ← views/dumpimport
 
 ### `app/routes_dumps.py` (332 loc)
 Dump card extras: pin, split, merge (+ undo), 30-day trash, and a local "looks like a duplicate" hint.
@@ -637,11 +651,11 @@ The vault = the SQLite file. Backup, restore, and relocation (Phase 3).
 - used by (1): pipeline · tests: markdown
 - defs: extract, merge
 
-## Frontend: `static/js/` (102 modules, no build step; `views/*` are the tabs)
+## Frontend: `static/js/` (103 modules, no build step; `views/*` are the tabs)
 
 ### `static/js/api.js` (25 loc)
 Fetch helper for the /api backend.
-- used by (38): dumpedit, followup, geminipicker, graph/blueprint-store, graph/data, graph/export +32
+- used by (39): dumpedit, followup, geminipicker, graph/blueprint-store, graph/data, graph/export +33
 - exports: api
 
 ### `static/js/color.js` (41 loc)
@@ -1044,7 +1058,7 @@ Tutorial cards for dump templates: the Capture picker (pinned buttons + searchab
 
 ### `static/js/ui.js` (174 loc)
 Shared helpers + constants. Pure functions only; no app state here.
-- imports: state · used by (58): color, dumpedit, followup, geminipicker, graph/blueprint, graph/drag-merge +52
+- imports: state · used by (59): color, dumpedit, followup, geminipicker, graph/blueprint, graph/drag-merge +53
 - exports: ICONS, MODES, PROVIDER_NAMES, STAGES, TONE_ICONS, WIN_ICONS, colorCss, esc, fmtDate, fmtDay, fmtTime, isMac, kindBadge, md +9
 
 ### `static/js/views/ask.js` (67 loc)
@@ -1064,6 +1078,12 @@ Capture stage, processing progress and voice recording.
 - imports: api, router, state, templates-ui, ui, views/review, wikilinks · used by (3): main, views/history, views/session
 - exports: render, renderProcessing, toggleRecording
 - calls: GET /dumps, GET /journal-prompt, GET /streaks, POST /dumps, POST /sessions, POST /transcribe, PUT /settings
+
+### `static/js/views/dumpimport.js` (65 loc)
+Settings, Data: "Import pre-processed dumps". For dumps already sorted outside the app (by any AI, or by hand).
+- imports: api, ui · used by (1): views/settings
+- exports: mountDumpImport
+- calls: GET /import/dumps/prompt, POST /import/dumps, POST /import/dumps/preview
 
 ### `static/js/views/focus.js` (165 loc)
 Focus helpers for the Tasks tab: the "I have N minutes" filter, home/PC/errand tags, a per-task timer and the
@@ -1124,9 +1144,9 @@ Conversational capture: a streaming chat with the therapy/brainstorm persona,
 - exports: render
 - calls: DELETE /sessions, GET /sessions, GET /sessions/{}/items, POST /sessions/{}/end, POST /sessions/{}/message, POST /sessions/{}/tool
 
-### `static/js/views/settings.js` (1162 loc)
+### `static/js/views/settings.js` (1168 loc)
 Settings: sectioned (Appearance, AI, Voice, Data, About) with a per-section
-- imports: api, color, followup, geminipicker, native, onboarding, shell, state, templates-ui, theme, themeeditor, tools, ui, views/pipeline · used by (2): main, onboarding
+- imports: api, color, followup, geminipicker, native, onboarding, shell, state, templates-ui, theme, themeeditor, tools, ui, views/dumpimport, views/pipeline · used by (2): main, onboarding
 - exports: PROVIDER_META, paintEnginePanel, render
 - calls: DELETE /engine/models, DELETE /item-types, DELETE /mcp/servers, DELETE /plugins, GET /autobackup, GET /catalog, GET /diagnostics, GET /embeddings/status +57
 
