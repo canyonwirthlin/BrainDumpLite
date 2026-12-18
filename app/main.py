@@ -14,6 +14,7 @@ from .routes_obsidian import router as obsidian_router
 from .routes import oauth_router, router
 from .routes_data import router as data_router
 from . import routes_dumps
+from . import routes_dump_import
 from .routes_digest import router as digest_router
 from . import routes_dumps, routes_followup
 from . import routes_graph_export, routes_graph_links, routes_model_stats, routes_templates
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_model_stats.router, prefix="/api")
     app.include_router(graph_undo_router, prefix="/api")
     app.include_router(smart_dupes_router, prefix="/api")
+    app.include_router(routes_dump_import.router, prefix="/api")
     routes_dumps.purge_expired()  # trash older than 30 days goes for good
     app.include_router(oauth_router)
     app.mount("/", _Static(directory=static_dir(), html=True), name="static")

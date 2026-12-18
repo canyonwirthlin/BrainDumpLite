@@ -371,7 +371,7 @@ export const SCENES = {
         ["Templates", "The same template manager from the Capture screen: pin, edit, delete, add and reorder."],
         ["AI", "Pick the AI that does the sorting: Gemini (free tier), the built-in local model, your own server, Claude or OpenAI. Add your own item types too."],
         ["Voice", "Choose the speech model behind the mic button. It runs on this PC."],
-        ["Data", "Your vault, backups, markdown export and import, Obsidian and Git mirrors, app lock, the from-anywhere capture key, and how hard BrainDump looks for duplicates."],
+        ["Data", "Your vault, backups, markdown export and import, Import pre-processed dumps (JSON sorted by another AI, plus a prompt to give it), Obsidian and Git mirrors, app lock, the from-anywhere capture key, and how hard BrainDump looks for duplicates."],
         ["Integrations", "Connect Google Calendar and Todoist so a task can be sent there."],
         ["Plugins & MCP", "Extend the app with plugins and MCP tool servers."],
         ["About", "Version, What's new, and Replay tutorial to see this tour again."]];

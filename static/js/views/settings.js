@@ -12,6 +12,7 @@ import { runTool, MODE_LABEL } from "../tools.js";
 import { replayTutorial } from "../onboarding.js";
 import { mountDupeSettings } from "./smart_dupes.js";
 import { paintPipeline } from "./pipeline.js";
+import { mountDumpImport } from "./dumpimport.js";
 import { mountFollowupSetting } from "../followup.js";
 import { modelOptions, geminiSetup, autoPickNote } from "../geminipicker.js";
 import { mountTemplateManager } from "../templates-ui.js";
@@ -333,6 +334,10 @@ async function paintData(body) {
       </div>
     </div>
     <div class="card">
+      <h2>Import pre-processed dumps</h2>
+      <div id="dumpimport-panel"></div>
+    </div>
+    <div class="card">
       <h2>Obsidian mirror</h2>
       <p class="small muted" style="margin-bottom:10px">Keeps a folder in your Obsidian vault up to date, one note per dump (one-way: edits made in Obsidian get overwritten). Trashed dumps move to <code>_trash</code>. Files BrainDump didn't create are never touched.</p>
       <div id="obs-panel"><span class="spin"></span></div>
@@ -441,6 +446,7 @@ async function paintData(body) {
   paintIndex($("#index-panel", body));
   mountDupeSettings($("#dupes-panel", body));
   paintPipeline($("#reprocess-panel", body));
+  mountDumpImport($("#dumpimport-panel", body));
   if ($("#quick-capture-on", body)) $("#quick-capture-on", body).onchange = async (e) => {
     const err = await setQuickCapture(e.target.checked);
     if (err) { toast(err, true); e.target.checked = !e.target.checked; }
