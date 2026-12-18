@@ -21,6 +21,7 @@ from . import routes_graph_export, routes_graph_links, routes_model_stats, route
 from .routes_extra import router as extra_router
 from .routes_focus import router as focus_router
 from .routes_models import router as models_router
+from .routes_modeldirs import router as modeldirs_router
 from .routes_tasks import router as tasks_router
 from .routes_pipeline import router as pipeline_router
 from .routes_phone import router as phone_router
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(extra_router, prefix="/api")
     app.include_router(digest_router, prefix="/api")
     app.include_router(models_router, prefix="/api")
+    app.include_router(modeldirs_router, prefix="/api")
     app.include_router(tasks_router, prefix="/api")
     app.include_router(focus_router, prefix="/api")
     app.include_router(search_router, prefix="/api")

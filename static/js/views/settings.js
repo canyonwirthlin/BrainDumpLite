@@ -16,6 +16,7 @@ import { mountDumpImport } from "./dumpimport.js";
 import { mountFollowupSetting } from "../followup.js";
 import { modelOptions, geminiSetup, autoPickNote } from "../geminipicker.js";
 import { mountTemplateManager } from "../templates-ui.js";
+import { modelDirsHtml, loadModelDirs, wireModelDirs } from "../modeldirs-ui.js";
 
 const SECTIONS = [["appearance", "Appearance"], ["templates", "Templates"], ["ai", "AI"], ["voice", "Voice"], ["data", "Data"], ["integrations", "Integrations"], ["extend", "Plugins & MCP"], ["about", "About"]];
 const advOn = (s) => { try { return localStorage.getItem("bdl-adv-" + s) === "1"; } catch { return false; } };
@@ -643,6 +644,7 @@ export async function paintEnginePanel() {
 
   const ph = es.setup.phase;
   const busy = !!ENGINE_PHASES[ph];
+  const mdDirs = await loadModelDirs();
   const vramGb = es.gpu.vram_mb ? Math.round(es.gpu.vram_mb / 1024) : 0;
   const gpuLine = es.gpu.name
     ? `🎮 ${esc(es.gpu.name)} — about ${vramGb} GB VRAM. Models it can't fit run on the CPU instead (slower).`
@@ -727,9 +729,11 @@ export async function paintEnginePanel() {
     ${rows || `<div class="small muted" style="padding:8px 0">No models match.</div>`}
     ${shown.length > visible.length ? `<div class="row" style="margin:8px 0 0"><button class="btn ghost small" id="mb-more">Show ${Math.min(MODEL_PAGE, shown.length - visible.length)} more (${shown.length - visible.length} left)</button></div>` : ""}
     ${foot}
+    ${modelDirsHtml(es, mdDirs, busy)}
     <p class="small muted" style="margin:12px 0 0">One-time download per model; it's saved for next time. A tiny semantic-search model (~0.15 GB) is included automatically.</p>
     <p class="small muted" style="margin:6px 0 0">VRAM and RAM figures are estimates for full GPU offload or a CPU-only run. Every model runs with an 8K context here, whatever its native window. Only models that answer directly are listed; ones that think out loud first would burn the response budget.</p>`;
 
+  wireModelDirs(box, paintEnginePanel);
   const qEl = $("#mb-q", box);
   qEl.oninput = () => { browseState.q = qEl.value; browseState.limit = MODEL_PAGE; const pos = qEl.selectionStart; paintEnginePanel(); setTimeout(() => { const el = $("#mb-q"); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }, 0); };
   $$("[data-vram]", box).forEach((b) => b.onclick = () => { browseState.vram = +b.dataset.vram; browseState.limit = MODEL_PAGE; paintEnginePanel(); });
