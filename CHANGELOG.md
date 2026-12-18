@@ -4,6 +4,25 @@ Written by hand before every release. The section for the version being
 released becomes the GitHub release notes AND the "What's New" panel in the
 app. Format: `## X.Y.Z — YYYY-MM-DD`, then markdown. Newest first.
 
+## 0.28.0 — 2026-12-17
+Smarter duplicate hints, importing dumps another AI already sorted, and using GGUF models you already have on disk.
+
+### Import pre-processed dumps
+- **Settings, Data, Import pre-processed dumps**: bring in dumps that were sorted outside the app, by any AI or by hand. Use a JSON or JSONL file, or paste it in. Preview first, then Import.
+- Almost nothing is required: each dump needs only some text (the original transcript or the cleaned one). Title, summary, date, tags, people, tasks and more are all optional, and unknown fields are just ignored with a warning.
+- **Copy AI system prompt** gives you wording to hand any AI so its answer imports cleanly. **Download example.json** shows the shape.
+- Imported dumps skip the AI (they are already sorted) and are skipped if they are already in your vault.
+
+### Extra model folders
+- **Settings, AI, Extra model folders**: point the built-in AI at a folder of .gguf files, like LM Studio's models folder. The models show up in the list and load right where they are, with no copying or downloading. Embedding-only models are labelled.
+
+### Duplicates
+- New duplicate-detection strengths (Light, Balanced, Thorough), an optional background look while you are idle, and a deep scan. Related topics are no longer flagged as duplicates, a rejected suggestion stays away, and nothing merges until you say so.
+- Concept categories now keep their members.
+
+### Tutorial
+- New "Duplicate detection" card; the Settings card now mentions importing dumps and extra model folders.
+
 ## 0.27.0 — 2026-11-17
 Your busiest ideas now stand out on the Brain map, the layouts have room to breathe, and the Stats page can compare models.
 
